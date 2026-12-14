@@ -9,8 +9,8 @@ const DUO = {
   players: [{ name: 'Mavi', icon: '🔵', color: '#2f7bff' }, { name: 'Kırmızı', icon: '🔴', color: '#f0263c' }],
 };
 
-// Sahada beliren güç balonları. Dokunan oyuncu alır, düğmesiyle kullanır.
-const BOXES = { every: 6, life: 9, rivalWait: 1.5 };   // saniye
+// Sahada beliren güç balonları. Dokunan oyuncunun gücü hemen çalışır.
+const BOXES = { every: 6, life: 9 };   // saniye
 const MATCH_POWERS = {
   yildirim: { icon: '⚡', name: 'YILDIRIM', stun: 1.5 },      // rakip çarpılır, kıpırdayamaz
   yavas: { icon: '🐌', name: 'YAVAŞLAT', slow: 4.5 },
@@ -78,17 +78,11 @@ function updateBoxes(dt) {
       if (Math.hypot(box.x - player.x, box.up * u - u * 0.5 - player.air) > u * 0.75) continue;
       box.left = 0;
       player.power = box.kind;
-      player.useIn = BOXES.rivalWait;
       burst(box.x, groundY() - box.up * u, '#ffd21f', MATCH_POWERS[box.kind].icon);
-      SOUNDS.power();
-      showPowers();
     }
   }
   boxes = boxes.filter((box) => box.left > 0);
-  if (!duo && rival.power) {
-    rival.useIn -= dt;
-    if (rival.useIn <= 0) usePower(rival);
-  }
+  for (const player of [me, rival]) usePower(player);   // çarpılmış oyuncununki ayılınca çalışır
 }
 
 function usePower(player) {
@@ -103,19 +97,6 @@ function usePower(player) {
   burst(player.x, groundY() - unit() * 1.6, '#ffd21f', `${power.icon} ${power.name}!`);
   if (power.stun) SOUNDS.hit();
   else SOUNDS.power();
-  showPowers();
-}
-
-/** Güç düğmeleri kalelerin üstünde durur, yalnızca güç varken görünür. */
-function showPowers() {
-  [me, rival].forEach((player, n) => {
-    const button = $(`power${n}`);
-    button.hidden = state !== 'play' || mode !== 'match' || !player?.power || (n === 1 && !duo);
-    if (button.hidden) return;
-    const power = MATCH_POWERS[player.power];
-    button.replaceChildren(power.icon, Object.assign(document.createElement('small'), { textContent: power.name }));
-    button.style.bottom = `${H - goalTop() + 14}px`;
-  });
 }
 
 function hop(player) {

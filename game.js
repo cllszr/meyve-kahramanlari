@@ -195,7 +195,6 @@ function setState(next) {
   $('message').hidden = next !== 'message' && next !== 'pause';
   $('hud').hidden = next !== 'play';
   $('duck').hidden = next !== 'play' || mode !== 'run';
-  showPowers();
   updateHud();
 }
 
@@ -849,19 +848,10 @@ for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type,
   if (event.pointerId === duckFinger) duckFinger = null;
 });
 $('duck').addEventListener('pointerdown', (event) => { event.preventDefault(); duckFinger = event.pointerId; });
-['power0', 'power1'].forEach((id, n) => {
-  $(id).addEventListener('pointerdown', (event) => { event.preventDefault(); usePower(n ? rival : me); });
-  $(id).addEventListener('contextmenu', (event) => event.preventDefault());
-});
 $('duck').addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown') keys.down = true;
   if (event.key === ' ' || event.key === 'ArrowUp') keys.up = true;
-  // Maçta güç kullanma: S veya aşağı ok; iki kişilikte S mavinin, aşağı ok kırmızının.
-  if (mode === 'match' && state === 'play' && !event.repeat) {
-    if (event.code === 'KeyS') usePower(me);
-    if (event.key === 'ArrowDown') usePower(duo ? rival : me);
-  }
   if (event.code === 'KeyA') keys.a = true;
   if (event.code === 'KeyD') keys.d = true;
   if (event.code === 'KeyW' && twoPlay() && !event.repeat) jump(me);

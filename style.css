@@ -73,14 +73,3 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 }
 #duck span { display: block; font-size: 30px; }
 #duck:active { background: #ff9a1f; transform: scale(.94); }
-
-/* Maçta toplanan gücü kullanma düğmeleri: 0 sol (mavi), 1 sağ (kırmızı) */
-.power {
-  position: fixed; width: 84px; height: 84px; border-radius: 50%; padding: 0; background: #ffd21f; color: #1b2a59; border: 4px solid #1b2a59;
-  font-size: 32px; line-height: 1; touch-action: none; animation: pop .5s infinite alternate;
-}
-.power small { display: block; font-size: 10px; font-weight: bold; margin-top: 2px; }
-#power0 { left: calc(10px + env(safe-area-inset-left)); }
-#power1 { right: calc(10px + env(safe-area-inset-right)); }
-@keyframes pop { to { transform: scale(1.08); } }
-@media (max-height: 520px) { .power { width: 68px; height: 68px; font-size: 24px; } .power small { font-size: 8px; } }
