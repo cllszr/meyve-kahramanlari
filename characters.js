@@ -857,11 +857,25 @@ const OBSTACLES = {
   },
 };
 
-function drawObstacle(c, look, x, ground, size, t) {
+// Dişli Kapı: altta ve üstte çene, aradan jetpack ile geçilir. item.gap: boşluğun altı ve üstü (kahraman boyu)
+OBSTACLES.kapi = (c, t, top, item) => {
+  const w = item.half * 100 - 8, low = -item.gap[0] * 100, high = -item.gap[1] * 100;
+  const count = Math.round(w / 16), step = (w * 2) / count;
+  const jaw = (from, edge, dir) => {
+    shape(c, '#fff', (p) => { p.moveTo(-w, edge - dir * 16); for (let n = 0; n < count; n++) { p.lineTo(-w + (n + 0.5) * step, edge); p.lineTo(-w + (n + 1) * step, edge - dir * 16); } p.closePath(); });
+    shape(c, '#8a4fe0', (p) => { p.roundRect(-w - 5, Math.min(from, edge - dir * 16), w * 2 + 10, Math.abs(edge - dir * 16 - from), 8); });
+  };
+  jaw(Math.min(top, high - 30), high, 1);
+  jaw(4, low, -1);
+  c.translate(0, low / 2 + 8);
+  drawAngryFace(c, 0);
+};
+
+function drawObstacle(c, look, x, ground, size, t, item) {
   c.save();
   c.translate(x, ground);
   c.scale(size / 100, size / 100);
-  OBSTACLES[look](c, t, (-ground * 100) / size - 20);
+  OBSTACLES[look](c, t, (-ground * 100) / size - 20, item);
   c.restore();
 }
 

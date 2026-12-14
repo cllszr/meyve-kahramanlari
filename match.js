@@ -9,9 +9,23 @@ const DUO = {
   players: [{ name: 'Mavi', icon: '🔵', color: '#2f7bff' }, { name: 'Kırmızı', icon: '🔴', color: '#f0263c' }],
 };
 
+// Sahada beliren güç balonları. Dokunan oyuncu alır, düğmesiyle kullanır.
+const BOXES = { every: 6, life: 9, rivalWait: 1.5 };   // saniye
+const MATCH_POWERS = {
+  yildirim: { icon: '⚡', name: 'YILDIRIM', stun: 1.5 },      // rakip çarpılır, kıpırdayamaz
+  yavas: { icon: '🐌', name: 'YAVAŞLAT', slow: 4.5 },
+  dev: { icon: '🍄', name: 'DEV OL', giant: 6 },
+  duvar: { icon: '🧱', name: 'DUVAR', wall: 5 },              // kalenin önüne duvar
+  sut: { icon: '🔥', name: 'SÜPER ŞUT' },                     // sıradaki vuruş süper şut olur
+};
+let boxes = [], boxIn = 0;
+
 // me soldaki, rival sağdaki oyuncudur. duo true ise rival'ı da bir insan oynatır.
 let ball, me, rival, duo = false, myGoals = 0, rivalGoals = 0, kickoffIn = 0;
 const unit = () => Math.max(46, Math.min(140, W * 0.13, H * 0.24));
+const ballSize = () => (twist() === 'devtop' ? 0.42 : 0.28);
+const bodyScale = (player) => (player.giant > 0 ? 1.45 : 1);
+const pace = (player) => (player.stun > 0 ? 0 : player.slow > 0 ? 0.4 : 1);
 const goalWidth = () => unit() * 0.75;
 const goalTop = () => groundY() - unit() * 2.1;
 const rivalNeeds = () => MATCH.goals + (!duo && has('heart') ? 1 : 0);
@@ -24,6 +38,8 @@ function startMatch() {
   // Bilgisayarın yönettiği rakip yalnızca Zor ve Efsane'de süper şut atar.
   const wait = difficulty().rivalShot || Infinity;
   rival = { look: VILLAIN_LOOKS[(level - 1) % VILLAIN_LOOKS.length], shotIn: duo ? shotWait() : wait, wait: duo ? undefined : wait };
+  boxes = [];
+  boxIn = 3;
   kickoff(0);
   if (duo) kickoffIn = 2;   // oyuncular yerlerini görsün
 }
@@ -39,8 +55,71 @@ function kickoff(side) {
   kickoffIn = 0.9;
 }
 
+function addBoxes() {
+  const kinds = Object.keys(MATCH_POWERS);
+  const box = { kind: kinds[Math.floor(Math.random() * kinds.length)], up: 0.6 + Math.random() * 0.9, left: BOXES.life };
+  const part = 0.2 + Math.random() * 0.2;
+  // İki kişilikte eşit olsun diye iki yarıya da aynı güç gelir.
+  if (duo) boxes = [{ ...box, x: W * part }, { ...box, x: W * (1 - part) }];
+  else boxes = [...boxes.slice(-1), { ...box, x: W * (0.2 + Math.random() * 0.6) }];
+}
+
+function updateBoxes(dt) {
+  const u = unit();
+  boxIn -= dt;
+  if (boxIn <= 0) {
+    addBoxes();
+    boxIn = BOXES.every * (twist() === 'balon' ? 0.45 : 1);
+  }
+  for (const box of boxes) {
+    box.left -= dt;
+    for (const player of [me, rival]) {
+      if (box.left <= 0 || (player === rival && !duo && save.difficulty === 0)) continue;   // Kolay'da rakip güç toplamaz
+      if (Math.hypot(box.x - player.x, box.up * u - u * 0.5 - player.air) > u * 0.75) continue;
+      box.left = 0;
+      player.power = box.kind;
+      player.useIn = BOXES.rivalWait;
+      burst(box.x, groundY() - box.up * u, '#ffd21f', MATCH_POWERS[box.kind].icon);
+      SOUNDS.power();
+      showPowers();
+    }
+  }
+  boxes = boxes.filter((box) => box.left > 0);
+  if (!duo && rival.power) {
+    rival.useIn -= dt;
+    if (rival.useIn <= 0) usePower(rival);
+  }
+}
+
+function usePower(player) {
+  if (state !== 'play' || mode !== 'match' || kickoffIn > 0 || !player.power || player.stun > 0) return;
+  const power = MATCH_POWERS[player.power], foe = player === me ? rival : me;
+  if (power.stun) { foe.stun = power.stun; foe.bolt = 0.4; }
+  if (power.slow) foe.slow = power.slow;
+  if (power.giant) player.giant = power.giant;
+  if (power.wall) player.wall = power.wall;
+  if (player.power === 'sut') player.shotIn = 0;
+  player.power = null;
+  burst(player.x, groundY() - unit() * 1.6, '#ffd21f', `${power.icon} ${power.name}!`);
+  if (power.stun) SOUNDS.hit();
+  else SOUNDS.power();
+  showPowers();
+}
+
+/** Güç düğmeleri kalelerin üstünde durur, yalnızca güç varken görünür. */
+function showPowers() {
+  [me, rival].forEach((player, n) => {
+    const button = $(`power${n}`);
+    button.hidden = state !== 'play' || mode !== 'match' || !player?.power || (n === 1 && !duo);
+    if (button.hidden) return;
+    const power = MATCH_POWERS[player.power];
+    button.replaceChildren(power.icon, Object.assign(document.createElement('small'), { textContent: power.name }));
+    button.style.bottom = `${H - goalTop() + 14}px`;
+  });
+}
+
 function hop(player) {
-  if (player.air > 0) return false;
+  if (player.air > 0 || player.stun > 0) return false;
   player.speed = MATCH.jump * unit();
   player.air = 0.01;
   return true;
@@ -49,12 +128,17 @@ function hop(player) {
 function movePlayer(player, goalX, speed, dt) {
   const edge = goalWidth() * 0.7;
   const wanted = Math.max(edge, Math.min(W - edge, goalX));
-  const step = Math.max(-speed * dt, Math.min(speed * dt, wanted - player.x));
+  speed *= pace(player);
+  let step = Math.max(-speed * dt, Math.min(speed * dt, wanted - player.x));
+  if (twist() === 'buz') {   // buzda hemen durulmaz
+    player.slide = (player.slide ?? 0) + (step / dt - (player.slide ?? 0)) * Math.min(1, dt * 5);
+    step = Math.max(edge - player.x, Math.min(W - edge - player.x, player.slide * dt));
+  }
   player.x += step;
   player.vx = step / dt;
   if (player.air > 0) {
     player.air += player.speed * dt;
-    player.speed -= MATCH.gravity * 1.5 * unit() * dt;
+    player.speed -= MATCH.gravity * 1.5 * (twist() === 'ay' ? 0.6 : 1) * unit() * dt;
     if (player.air <= 0) player.air = player.speed = 0;
   }
 }
@@ -62,14 +146,15 @@ function movePlayer(player, goalX, speed, dt) {
 /** dir: oyuncunun hücum yönü (sağ 1, sol -1). */
 function kickBall(player, dir, radius) {
   const u = unit();
-  const py = groundY() - u * 0.5 - player.air;
+  radius *= bodyScale(player);
+  const py = groundY() - u * 0.5 * bodyScale(player) - player.air;
   const dx = ball.x - player.x, dy = ball.y - py;
   const dist = Math.hypot(dx, dy) || 1;
-  const reach = radius * u + u * 0.28;
+  const reach = radius * u + u * ballSize();
   if (dist >= reach) return;
   const nx = dx / dist, ny = dy / dist;
   ball.x = player.x + nx * reach;
-  ball.y = Math.min(groundY() - u * 0.28, py + ny * reach);
+  ball.y = Math.min(groundY() - u * ballSize(), py + ny * reach);
   if (player.shotIn <= 0) {
     player.shotIn = player.wait ?? shotWait();
     ball.vx = dir * u * 11;
@@ -101,7 +186,10 @@ function updateMatch(dt) {
     kickoffIn -= dt;
     return;
   }
-  for (const player of [me, rival]) player.shotIn = Math.max(0, player.shotIn - dt);
+  for (const player of [me, rival]) {
+    for (const timer of ['shotIn', 'stun', 'slow', 'giant', 'wall', 'bolt']) player[timer] = Math.max(0, (player[timer] ?? 0) - dt);
+  }
+  updateBoxes(dt);
   if (!duo) moveRival(dt);
 
   // Küçük adımlar hızlı topun oyuncunun içinden geçmesini önler.
@@ -117,13 +205,17 @@ function updateMatch(dt) {
 function moveRival(dt) {
   const u = unit();
   const smart = Math.min(5.5, (MATCH.rivalSpeed + (level - 1) * MATCH.rivalStep) * difficulty().speed * slowdown());
-  movePlayer(rival, ball.x > W * 0.42 ? ball.x + u * 0.4 : W * 0.75, smart * u, dt);
+  // Top uzaktayken yakınındaki güç balonuna gider.
+  const box = save.difficulty > 0 && ball.x < W * 0.42 && !rival.power && boxes.find((b) => b.x > W * 0.5);
+  if (box && Math.abs(box.x - rival.x) < u * 0.5 && box.up > 0.9) hop(rival);
+  movePlayer(rival, ball.x > W * 0.42 ? ball.x + u * 0.4 : box ? box.x : W * 0.75, smart * u, dt);
   if (Math.abs(ball.x - rival.x) < u * 1.1 && ball.y < groundY() - u * 1.1 && ball.y > groundY() - u * 2.6 && Math.random() < dt * (1.5 + level * 0.5)) hop(rival);
 }
 
 function moveBall(dt) {
-  const u = unit(), r = u * 0.28, floor = groundY() - r;
-  ball.vy += MATCH.gravity * u * dt;
+  const u = unit(), r = u * ballSize(), floor = groundY() - r;
+  ball.vy += MATCH.gravity * (twist() === 'ay' ? 0.5 : 1) * u * dt;
+  if (twist() === 'ruzgar') ball.vx += Math.sin(time * 0.9) * u * 3.5 * dt;
   const speed = Math.hypot(ball.vx, ball.vy);
   const limit = Math.min(1, (MATCH.maxBall * u) / (speed || 1));
   ball.vx *= limit;
@@ -146,6 +238,12 @@ function moveBall(dt) {
     ball.y = goalTop() - r;
     ball.vy = -Math.abs(ball.vy) * 0.6 - u * 2;
     ball.vx = (overLeft ? 1 : -1) * u * 3;
+  }
+  // Duvar gücü: kalenin önünden geçirmez.
+  if (ball.y >= goalTop()) {
+    const line = goalWidth() + r;
+    if (me.wall > 0 && ball.x < line) { ball.x = line; ball.vx = Math.max(u * 2, Math.abs(ball.vx)); }
+    if (rival.wall > 0 && ball.x > W - line) { ball.x = W - line; ball.vx = -Math.max(u * 2, Math.abs(ball.vx)); }
   }
   if (ball.y < goalTop()) {
     if (ball.x < r) ball.vx = Math.abs(ball.vx);
@@ -206,6 +304,38 @@ function drawMarker(player, color) {
   shape(ctx, color, (p) => { p.moveTo(player.x - u * 0.15, top - u * 0.18); p.lineTo(player.x + u * 0.15, top - u * 0.18); p.lineTo(player.x, top); p.closePath(); });
 }
 
+function drawEmoji(icon, x, y, size) {
+  ctx.font = `${size}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#000';
+  ctx.fillText(icon, x, y);
+}
+
+/** Güç balonları, duvarlar, yıldırım ve oyuncuların üstündeki işaretler. */
+function drawPowers() {
+  const u = unit(), ground = groundY();
+  for (const box of boxes) {
+    if (box.left < 2 && Math.floor(time * 8) % 2) continue;   // kaybolmadan önce yanıp söner
+    const y = ground - box.up * u + Math.sin(time * 4) * u * 0.06;
+    shape(ctx, 'rgba(255,255,255,.85)', (p) => { p.arc(box.x, y, u * 0.34, 0, 7); });
+    drawEmoji(MATCH_POWERS[box.kind].icon, box.x, y, u * 0.38);
+  }
+  [me, rival].forEach((player, n) => {
+    if (player.wall > 0) {
+      const x = n ? W - goalWidth() : goalWidth(), h = (ground - goalTop()) / 6;
+      for (let i = 0; i < 6; i++) shape(ctx, i % 2 ? '#e2703a' : '#f08a4b', (p) => { p.rect(x - u * 0.11, goalTop() + i * h, u * 0.22, h); });
+    }
+    const top = ground - player.air - u * (bodyScale(player) + (duo ? 0.55 : 0.3));
+    if (player.stun > 0) drawEmoji('💫', player.x + Math.sin(time * 8) * u * 0.15, top, u * 0.4);
+    else if (player.slow > 0) drawEmoji('🐌', player.x, top, u * 0.4);
+    if (player.bolt > 0) {
+      const path = (p) => { p.moveTo(player.x - u * 0.1, 0); for (let i = 1; i <= 6; i++) p.lineTo(player.x + (i % 2 ? 1 : -1) * u * 0.2, ((ground - u * 0.5) * i) / 6); };
+      for (const [color, width] of [[INK, 16], ['#ffe14d', 9]]) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.beginPath(); path(ctx); ctx.stroke(); }
+    }
+  });
+}
+
 function drawGoal(x, flip) {
   const w = goalWidth(), top = goalTop(), h = groundY() - top;
   ctx.save();
@@ -236,20 +366,21 @@ function drawMatch() {
     if (player.shotIn > 0) continue;
     ctx.strokeStyle = '#ffd21f';
     ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(player.x, ground - u * 0.5 - player.air, u * (0.68 + Math.sin(time * 10) * 0.04), 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(player.x, ground - u * 0.5 * bodyScale(player) - player.air, u * bodyScale(player) * (0.68 + Math.sin(time * 10) * 0.04), 0, 7); ctx.stroke();
   }
-  const drawRunner = (player, hero) => drawHero(ctx, hero, player.x, ground - u * 0.48 - player.air, u, time, 'happy', Math.abs(player.vx) > u * 0.3 ? Math.sin(time * 16) : 0);
+  const drawRunner = (player, hero) => drawHero(ctx, hero, player.x, ground - u * 0.48 * bodyScale(player) - player.air, u * bodyScale(player), time, player.stun > 0 ? 'ouch' : 'happy', Math.abs(player.vx) > u * 0.3 ? Math.sin(time * 16) : 0);
   if (duo) {
     [me, rival].forEach((player, n) => {
       drawMarker(player, DUO.players[n].color);
       drawRunner(player, duoHero(n));
     });
   } else drawRunner(me, currentHero());
-  if (!duo) drawVillain(ctx, rival.look, rival.x, ground - u * 0.45 - rival.air, u * 1.1, time);
+  if (!duo) drawVillain(ctx, rival.look, rival.x, ground - u * 0.45 * bodyScale(rival) - rival.air, u * 1.1 * bodyScale(rival), time);
+  drawPowers();
   ctx.save();
   ctx.translate(ball.x, ball.y);
   ctx.rotate(ball.spin);
-  ctx.scale(u * 0.0078, u * 0.0078);
+  ctx.scale((u * ballSize()) / 36, (u * ballSize()) / 36);
   shape(ctx, '#fff', (p) => p.arc(0, 0, 35, 0, 7));
   ctx.fillStyle = '#ff3d81';
   ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill();

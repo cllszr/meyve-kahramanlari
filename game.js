@@ -4,9 +4,9 @@
 // rivalShot maçta rakibin süper şutu kaç saniyede dolar (0: atamaz), goal toplanacak meyve çarpanı.
 const DIFFICULTIES = [
   { name: '🙂 Kolay', speed: 0.9, run: 0.9, hearts: 4, crowd: 1, villains: 0.8, most: 0.42, early: 0, rivalShot: 0, goal: 1 },
-  { name: '😎 Normal', speed: 1.15, run: 1.15, hearts: 3, crowd: 1.2, villains: 1.2, most: 0.42, early: 0, rivalShot: 0, goal: 1 },
-  { name: '🔥 Zor', speed: 1.65, run: 1.5, hearts: 3, crowd: 1.7, villains: 2.1, most: 0.46, early: 2, rivalShot: 12, goal: 1.3 },
-  { name: '🌋 Efsane', speed: 1.85, run: 1.65, hearts: 2, crowd: 1.9, villains: 2.6, most: 0.46, early: 4, rivalShot: 8, goal: 1.4 },
+  { name: '😎 Normal', speed: 1.15, run: 1.25, hearts: 3, crowd: 1.2, villains: 1.2, most: 0.42, early: 0, rivalShot: 0, goal: 1 },
+  { name: '🔥 Zor', speed: 1.65, run: 1.6, hearts: 3, crowd: 1.7, villains: 2.1, most: 0.46, early: 2, rivalShot: 12, goal: 1.3 },
+  { name: '🌋 Efsane', speed: 1.85, run: 1.75, hearts: 2, crowd: 1.9, villains: 2.6, most: 0.46, early: 4, rivalShot: 8, goal: 1.4 },
 ];
 const SETTINGS = {
   firstGoal: 10,          // 1. bölümde toplanacak meyve
@@ -43,6 +43,25 @@ const WORLDS = [
   { sky: ['#1b1464', '#6a3fc4'], city: ['#3a2f8f', '#51379e', '#2d4aa3', '#6b3f9c'], grass: '#2f9e8f', edge: '#1f7a70', sun: '#f4f1c9', night: true },
   { sky: ['#00b8c4', '#d6fff0'], city: ['#ff8a5c', '#ffd166', '#4fd1c5', '#ff9ebb'], grass: '#f6d77a', edge: '#dcb24a', sun: '#ffe14d' },
 ];
+// Her bölümün sürprizi: 1. bölüm sade geçer, sonra listedekiler sırayla gelir.
+const TWISTS = {
+  altin: '🌟 Altın yıldız: 3 puan!',
+  ruzgar: '💨 Rüzgâr esiyor!',
+  karanlik: '🔦 Karanlık bölüm!',
+  dev: '🦖 Dev kötüler!',
+  firtina: '⛈️ Meyve fırtınası!',
+  kapi: '🦷 Dişli kapılar!',
+  ay: '🌙 Ay yürüyüşü!',
+  turbo: '🏎️ Turbo koşu!',
+  buz: '🧊 Buzlu saha!',
+  devtop: '🎈 Dev top!',
+  balon: '🎁 Güç yağmuru!',
+};
+const TWIST_ORDER = {
+  catch: ['altin', 'ruzgar', 'karanlik', 'dev', 'firtina'],
+  run: ['kapi', 'ay', 'karanlik', 'altin', 'turbo'],
+  match: ['balon', 'ay', 'devtop', 'buz', 'ruzgar'],
+};
 const FRUITS = ['🍎', '🍌', '🍓', '🍇', '🍊', '🍉', '🍒', '🍐', '🍑', '🥝'];
 
 const $ = (id) => document.getElementById(id);
@@ -111,6 +130,8 @@ const superTime = () => SETTINGS.superSeconds * (has('long') ? 1.6 : 1);
 const slowdown = () => (has('slow') ? 0.82 : 1);
 const threat = () => level + difficulty().early;   // hangi kötülerin çıkacağını belirler
 const isBoss = () => mode === 'catch' && level % SETTINGS.bossEvery === 0;
+const twist = () => (level < 2 ? '' : TWIST_ORDER[mode][(level - 2) % TWIST_ORDER[mode].length]);
+const jumpSeconds = () => SETTINGS.jumpSeconds * (twist() === 'ay' ? 1.35 : 1);
 const bossX = () => W / 2 + Math.sin(time * 0.9) * W * 0.32;
 const bossY = () => 70 + heroSize * 0.75;
 const goal = () => Math.round((SETTINGS.firstGoal + (level - 1) * SETTINGS.goalStep) * difficulty().goal);
@@ -136,7 +157,7 @@ function resize() {
   for (const item of items) item.x *= scale;
   // Maç sırasında tablet dönerse oyuncular ve top sahada kalsın.
   if (mode === 'match' && ball) {
-    for (const thing of [me, rival, ball]) thing.x *= scale;
+    for (const thing of [me, rival, ball, ...boxes]) thing.x *= scale;
     rival.targetX *= scale;
     ball.y *= H / oldH;
   }
@@ -162,6 +183,7 @@ function startLevel() {
   if (mode === 'match') startMatch();
   const fresh = Object.values(NEW_VILLAINS).find((v) => v.from === threat());
   const news = isBoss() ? 'KÜF KRAL GELDİ!' : mode === 'catch' && fresh ? `Dikkat: ${fresh.name}!` : '';
+  if (twist()) sparks.push({ x: W / 2, y: H * 0.36, vx: 0, vy: -12, life: 2.6, text: TWISTS[twist()] });
   if (news) sparks.push({ x: W / 2, y: H * 0.45, vx: 0, vy: -12, life: 2.2, text: news });
   setState('play');
 }
@@ -173,6 +195,7 @@ function setState(next) {
   $('message').hidden = next !== 'message' && next !== 'pause';
   $('hud').hidden = next !== 'play';
   $('duck').hidden = next !== 'play' || mode !== 'run';
+  showPowers();
   updateHud();
 }
 
@@ -199,6 +222,7 @@ function updateHud() {
   $('count').textContent = `🍓 ${Math.min(caught, goal())} / ${goal()}`;
 }
 
+const GOLD = { look: '🌟', worth: 3 };
 function spawn() {
   const roll = Math.random();
   const powerChance = has('bolt') ? 0.1 : 0.05;
@@ -211,9 +235,11 @@ function spawn() {
     const looks = VILLAIN_LOOKS.filter((look) => (NEW_VILLAINS[look]?.from ?? 1) <= threat());
     item.look = looks[Math.floor(Math.random() * looks.length)];
     item.sway = threat() >= 2 && item.look !== 'supurge' && item.look !== 'biber' ? heroSize * (0.5 + Math.random()) : 0;   // 2. bölümden sonra sallanarak düşer
+    if (twist() === 'dev') item.size *= 1.5;
   } else {
     item.kind = 'fruit';
     item.look = FRUITS[Math.floor(Math.random() * FRUITS.length)];
+    if (twist() === 'altin' && Math.random() < 0.2) Object.assign(item, GOLD);
   }
   items.push(item);
 }
@@ -260,7 +286,7 @@ function update(dt) {
   spawnIn -= dt;
   if (spawnIn <= 0) {
     spawn();
-    spawnIn = Math.max(0.45, 1.05 - level * 0.05) / difficulty().crowd;
+    spawnIn = Math.max(0.45, 1.05 - level * 0.05) / difficulty().crowd / (twist() === 'firtina' ? 1.3 : 1);
   }
 
   const speed = difficulty().speed * slowdown() * H * Math.min(SETTINGS.maxSpeed, SETTINGS.startSpeed + (level - 1) * SETTINGS.speedStep);
@@ -270,6 +296,7 @@ function update(dt) {
     const oldY = item.y;
     item.y += speed * dt * (item.look === 'biber' ? 1.6 : 1);
     if (item.vx) item.x += item.vx * dt;
+    else if (twist() === 'ruzgar') item.x = Math.max(item.size * 0.5, Math.min(W - item.size * 0.5, item.x + Math.sin(time * 0.9) * W * 0.2 * dt));
     // Süpürge kovalar ama son anda vazgeçer, kaçmaya yer kalır.
     if (item.look === 'supurge' && item.y < by * 0.65) item.x += Math.max(-1, Math.min(1, (heroX - item.x) / heroSize)) * W * 0.3 * difficulty().speed * dt;
     if (item.sway) item.x = Math.max(item.size, Math.min(W - item.size, item.x + Math.cos(time * 2.5 + item.spin) * item.sway * 2 * dt));
@@ -277,7 +304,7 @@ function update(dt) {
       item.x += (heroX - item.x) * Math.min(1, dt * 5);   // mıknatıs
     }
     // Sepetin ağzından geçtiyse yakalandı. Kötülerin çarpma alanı daha dar, çocuk lehine.
-    const reach = heroSize * (item.kind === 'villain' ? 0.42 : has('wide') ? 0.95 : 0.65);
+    const reach = heroSize * (item.kind === 'villain' ? (twist() === 'dev' ? 0.55 : 0.42) : has('wide') ? 0.95 : 0.65);
     if (oldY < by + heroSize * 0.15 && item.y >= by - heroSize * 0.1 && Math.abs(item.x - heroX) < reach) {
       item.gone = true;
       collect(item);
@@ -291,14 +318,15 @@ function update(dt) {
 function jump(player = me) {
   if (state === 'play' && mode === 'match' && kickoffIn <= 0 && hop(player)) SOUNDS.jump();
   if (state !== 'play' || mode !== 'run' || jumpsLeft === 0 || ducking()) return;
-  airSpeed = (4 * SETTINGS.jumpHeight * heroSize) / SETTINGS.jumpSeconds * (jumpsLeft === 2 ? 1 : 0.8);
+  airSpeed = (4 * SETTINGS.jumpHeight * heroSize) / jumpSeconds() * (jumpsLeft === 2 ? 1 : 0.8);
   jumpsLeft--;
   SOUNDS.jump();
 }
 
 // Engeller (uzunluklar kahraman boyudur). low-high: çarpan yükseklik aralığı, half: yarı genişlik,
 // from: ilk çıktığı bölüm, fast: yere göre hızı, hint: ilk iki bölümde üstünde yazan ipucu,
-// fruits: çevresindeki meyveler [uzaklık, yükseklik].
+// fruits: çevresindeki meyveler [uzaklık, yükseklik]. gap: dişli kapıda geçilecek aralığın altı ve üstü,
+// moves: kapının ne kadar yukarı aşağı oynadığı.
 const OVER = [[-0.7, 1.6], [0, 1.95], [0.7, 1.6]];
 const UNDER = [[-0.8, 0.3], [0, 0.3], [0.8, 0.3]];
 const HURDLES = [
@@ -314,6 +342,9 @@ const HURDLES = [
   { look: 'hayalet', from: 4, up: 0.36, low: 0, high: 0.45, fruits: OVER },
   { look: 'sakiz', from: 4, up: 0.34, bounce: 0.7, fruits: [] },   // zıplar: üstünden atla veya yukarıdayken eğil
   { look: 'supurge', from: 5, up: 0.36, low: 0, high: 0.5, fruits: OVER },
+  { look: 'kapi', from: 2, up: 0, gap: [1.2, 3.4], half: 0.8, big: true, hint: '🚀 BASILI TUT', fruits: [[-0.5, 2.4], [0.3, 2.5]] },
+  { look: 'kapi', from: 4, up: 0, gap: [1.2, 3.4], half: 1.4, big: true, hint: '🚀 BASILI TUT', fruits: [[-1, 2.4], [0, 2.6], [1, 2.4]] },
+  { look: 'kapi', from: 6, up: 0, gap: [1.2, 3.4], half: 0.8, moves: 0.4, big: true, fruits: [[-0.4, 2.5], [0.4, 2.5]] },
 ];
 
 /** Bir engel ve çevresine meyveler koyar. "up" yerden yüksekliktir (kahraman boyu). */
@@ -322,23 +353,27 @@ function spawnObstacle() {
   const add = (kind, look, dx, up, more) =>
     items.push({ ...more, kind, look, x: W + s + dx * s, up, y: groundY() - up * s, size: s * (kind === 'villain' ? 0.62 : 0.5), spin: Math.random() * 6 });
   const fruit = () => FRUITS[Math.floor(Math.random() * FRUITS.length)];
-  const choices = HURDLES.filter((h) => h.from <= threat());
+  const onlyGates = twist() === 'kapi' && Math.random() < 0.5;
+  const choices = HURDLES.filter((h) => h.from <= threat() && (!onlyGates || h.gap));
   const hurdle = choices[Math.floor(Math.random() * choices.length)];
+  const wide = hurdle.gap ? hurdle.half : 0;   // kapının önünde ve arkasında yer kalsın
   // Hızlı gelenler uzaktan başlar; böylece öndeki engele yetişip geçilmez bir ikili olmazlar.
-  add('villain', hurdle.look, ((hurdle.fast ?? 1) - 1) * (W + s - runnerX()) / s, hurdle.up, hurdle);
+  add('villain', hurdle.look, wide + ((hurdle.fast ?? 1) - 1) * (W + s - runnerX()) / s, hurdle.up, hurdle);
   if (threat() >= 3 && hurdle.look === 'corap' && Math.random() < 0.5) add('villain', 'corap', 0.65, 0.34, hurdle);   // ikili engel
-  if (Math.random() < 0.7) for (const [dx, up] of hurdle.fruits) add('fruit', fruit(), dx, up);
-  if (Math.random() < (has('bolt') ? 0.25 : 0.12) && superLeft <= 0) add('power', null, 2, 1.5);
-  else for (const dx of [2.2, 2.9]) add('fruit', fruit(), dx, 0.5);
+  if (Math.random() < 0.7) for (const [dx, up] of hurdle.fruits) add('fruit', fruit(), wide + dx, up);
+  if (Math.random() < (has('bolt') ? 0.25 : 0.12) && superLeft <= 0) add('power', null, wide * 2 + 2, 1.5);
+  else for (const dx of [2.2, 2.9]) add('fruit', fruit(), wide * 2 + dx, 0.5);
+  if (twist() === 'altin') for (const item of items) if (item.kind === 'fruit' && item.x > W && !item.rolled) { item.rolled = true; if (Math.random() < 0.2) Object.assign(item, GOLD); }
+  return wide * 2;
 }
 
 function updateRun(dt) {
   const s = heroSize;
-  const speed = difficulty().run * slowdown() * s * Math.min(SETTINGS.maxRunSpeed, SETTINGS.runSpeed + (level - 1) * SETTINGS.runSpeedStep);
+  const speed = (twist() === 'turbo' ? 1.15 : 1) * difficulty().run * slowdown() * s * Math.min(SETTINGS.maxRunSpeed, SETTINGS.runSpeed + (level - 1) * SETTINGS.runSpeedStep);
   distance += speed * dt;
   heroX = runnerX();
 
-  const gravity = (8 * SETTINGS.jumpHeight * s) / SETTINGS.jumpSeconds ** 2;
+  const gravity = (8 * SETTINGS.jumpHeight * s) / jumpSeconds() ** 2;
   const duck = ducking();
   // Jetpack: basılı tutulunca zıplamanın tepesinde devreye girer, yakıt bitene kadar havada tutar.
   holdTime = flyFinger !== null || keys.up ? holdTime + dt : 0;
@@ -363,9 +398,9 @@ function updateRun(dt) {
 
   spawnIn -= dt;
   if (spawnIn <= 0) {
-    spawnObstacle();
+    const extra = spawnObstacle();
     // Aralık mesafeyle ölçülür: oyun hızlansa da iki engel arasında inip tekrar zıplamaya yer kalır.
-    spawnIn = ((Math.max(5, (speed / s) * 1.35) + Math.random() * 2.2) * s) / speed;
+    spawnIn = ((extra + Math.max(5, (speed / s) * 1.5 * jumpSeconds()) + Math.random() * 2.2) * s) / speed;
   }
 
   const height = heroHeight();
@@ -377,9 +412,16 @@ function updateRun(dt) {
       item.low = item.up - 0.3;
       item.high = item.up + 0.15;
     }
-    item.y = groundY() - item.up * s;
+    if (item.moves) {
+      const shift = (0.5 + 0.5 * Math.sin(time * 2.5 + item.spin)) * item.moves;
+      item.gap = [1.2 + shift, 3.4 + shift];
+    }
+    item.y = groundY() - (item.gap ? 2.3 : item.up) * s;
     if (item.kind === 'villain') {
-      if (Math.abs(item.x - heroX) < s * (item.half ?? 0.38) && air < s * item.high && air + s * height > s * item.low && safeLeft <= 0) {
+      const touches = item.gap
+        ? air < s * item.gap[0] || air + s * height > s * item.gap[1]
+        : air < s * item.high && air + s * height > s * item.low;
+      if (Math.abs(item.x - heroX) < s * (item.half ?? 0.38) && touches && safeLeft <= 0) {
         item.gone = true;
         collect(item);
       }
@@ -398,17 +440,17 @@ function updateRun(dt) {
 function collect(item) {
   const y = mode === 'run' ? item.y : basketY();
   if (item.kind === 'fruit') {
-    caught++;
-    total++;
+    caught += item.worth ?? 1;
+    total += item.worth ?? 1;
     combo++;
     // Can kaybetmeden her 5 meyvede bir bonus.
     if (combo % 5 === 0) {
       caught++;
       total++;
-      burst(item.x, y, '#ff3d81', `KOMBO ${combo}! +2`);
+      burst(item.x, y, '#ff3d81', `KOMBO ${combo}! +${(item.worth ?? 1) + 1}`);
       SOUNDS.power();
     } else {
-      burst(item.x, y, PARTY[combo % PARTY.length], '+1');
+      burst(item.x, y, PARTY[combo % PARTY.length], `+${item.worth ?? 1}`);
       SOUNDS.fruit();
     }
   } else if (item.kind === 'power') {
@@ -572,7 +614,7 @@ function drawText(text, x, y, size, color) {
 }
 
 function drawItem(item) {
-  if (item.big) return drawObstacle(ctx, item.look, item.x, groundY(), heroSize, time + item.spin);
+  if (item.big) return drawObstacle(ctx, item.look, item.x, groundY(), heroSize, time + item.spin, item);
   if (item.kind === 'villain') {
     if (item.look === 'hayalet') ctx.globalAlpha = 0.2 + 0.8 * Math.max(0, Math.sin(time * 3.5 + item.spin));
     drawVillain(ctx, item.look, item.x, item.y, item.size * 1.15, time + item.spin);
@@ -592,6 +634,17 @@ function drawItem(item) {
   ctx.fillStyle = '#000';
   ctx.fillText(item.kind === 'power' ? '⚡' : item.look, 0, 0);
   ctx.restore();
+}
+
+/** Karanlık bölüm: kahramanın çevresi aydınlık, gerisi loş. */
+function drawDark() {
+  const run = mode === 'run', s = heroSize;
+  const x = heroX + (run ? s * 1.6 : 0), y = run ? groundY() - s * 1.3 : H - s * 2.2, r = s * (run ? 4 : 3.4);
+  const light = ctx.createRadialGradient(x, y, r * 0.45, x, y, r);
+  light.addColorStop(0, 'rgba(12,8,45,0)');
+  light.addColorStop(1, 'rgba(12,8,45,.84)');
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, W, H);
 }
 
 function drawPlayer() {
@@ -659,8 +712,9 @@ function draw() {
       drawVillain(ctx, 'kral', bossX() + shake, bossY(), heroSize * (bossOuch > 0 ? 1.1 : 1.35), time);
     }
     items.forEach(drawItem);
-    for (const item of items) if (item.hint && level <= 2) drawText(item.hint, item.x, groundY() - heroSize * 2.75, heroSize * 0.24, '#ffe14d');
+    for (const item of items) if (item.hint && level <= (item.gap ? 4 : 2)) drawText(item.hint, item.x - (item.gap ? item.half + 1 : 0) * heroSize, groundY() - heroSize * 2.75, heroSize * 0.24, '#ffe14d');
     drawPlayer();
+    if (twist() === 'karanlik') drawDark();
   }
   for (const s of sparks) {
     ctx.globalAlpha = Math.min(1, s.life * 2);
@@ -795,10 +849,19 @@ for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type,
   if (event.pointerId === duckFinger) duckFinger = null;
 });
 $('duck').addEventListener('pointerdown', (event) => { event.preventDefault(); duckFinger = event.pointerId; });
+['power0', 'power1'].forEach((id, n) => {
+  $(id).addEventListener('pointerdown', (event) => { event.preventDefault(); usePower(n ? rival : me); });
+  $(id).addEventListener('contextmenu', (event) => event.preventDefault());
+});
 $('duck').addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown') keys.down = true;
   if (event.key === ' ' || event.key === 'ArrowUp') keys.up = true;
+  // Maçta güç kullanma: S veya aşağı ok; iki kişilikte S mavinin, aşağı ok kırmızının.
+  if (mode === 'match' && state === 'play' && !event.repeat) {
+    if (event.code === 'KeyS') usePower(me);
+    if (event.key === 'ArrowDown') usePower(duo ? rival : me);
+  }
   if (event.code === 'KeyA') keys.a = true;
   if (event.code === 'KeyD') keys.d = true;
   if (event.code === 'KeyW' && twoPlay() && !event.repeat) jump(me);
