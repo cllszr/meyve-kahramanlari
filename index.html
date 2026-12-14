@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Meyve Kahramanları</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="simge-192.png">
+<link rel="apple-touch-icon" href="simge-192.png">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" hidden>
+    <div id="hearts"></div>
+    <div id="progress"><div id="bar"></div><span id="count"></span></div>
+    <button id="pause" aria-label="Duraklat">⏸</button>
+  </div>
+
+  <button id="duck" hidden><span>⬇</span>EĞİL</button>
+
+  <button id="sound" aria-label="Sesi aç veya kapat">🔊</button>
+
+  <section id="menu" class="screen">
+    <h1>Meyve Kahramanları</h1>
+    <div id="levels"></div>
+    <p>Kahramanını seç!</p>
+    <div id="heroes" class="heroes"></div>
+    <p id="best"></p>
+    <div id="modes">
+      <button id="playCatch" class="big"><span>🧺</span>TOPLA</button>
+      <button id="playRun" class="big"><span>🏃</span>ATLA</button>
+      <button id="playMatch" class="big"><span>⚽</span>MAÇ</button>
+      <button id="playDuo" class="big"><span>👫</span>2 KİŞİ</button>
+    </div>
+  </section>
+
+  <section id="pick" class="screen" hidden>
+    <h1 id="pickTitle"></h1>
+    <p id="pickHint"></p>
+    <div id="pickHeroes" class="heroes"></div>
+    <button id="pickBack" class="small">⬅ Geri</button>
+  </section>
+
+  <section id="message" class="screen" hidden>
+    <h1 id="msgTitle"></h1>
+    <canvas id="msgHero"></canvas>
+    <p id="msgText"></p>
+    <button id="msgButton" class="big"></button>
+    <button id="msgMenu" class="small">🏠 Kahramanlar</button>
+  </section>
+
+  <!-- isimler.js yalnızca evdeki fotoğraflı sürümde vardır -->
+  <script src="isimler.js"></script>
+  <script src="characters.js"></script>
+  <script src="match.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

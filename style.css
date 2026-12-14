@@ -1,0 +1,75 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #4cc3ff;
+  font-family: "Comic Sans MS", "Chalkboard SE", "Trebuchet MS", sans-serif;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+#game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+button { font: inherit; border: 0; cursor: pointer; }
+button:focus-visible { outline: 4px solid #1b2a59; outline-offset: 3px; }
+
+#hud {
+  position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 74px;
+  display: flex; align-items: center; gap: 10px; pointer-events: none;
+}
+#hearts { font-size: clamp(20px, 5vw, 32px); white-space: nowrap; }
+#progress {
+  position: relative; flex: 1; max-width: 420px; height: 34px; overflow: hidden;
+  border: 3px solid #1b2a59; border-radius: 20px; background: #fff;
+}
+#bar { height: 100%; width: 0; background: #ffd21f; transition: width .2s; }
+#count { position: absolute; inset: 0; display: grid; place-items: center; font-weight: bold; color: #1b2a59; }
+#pause, #sound { width: 50px; height: 50px; border-radius: 50%; background: #fff; border: 3px solid #1b2a59; font-size: 22px; padding: 0; }
+#pause { pointer-events: auto; flex: none; margin-left: auto; }
+#sound { position: fixed; z-index: 3; right: 12px; top: calc(2px + env(safe-area-inset-top)); }
+
+.screen {
+  position: fixed; inset: 0; z-index: 2; overflow-y: auto; touch-action: pan-y;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 60px 16px 24px; text-align: center; color: #1b2a59; background: rgba(255, 255, 255, .72);
+}
+.screen > :first-child { margin-top: auto; }
+.screen > :last-child { margin-bottom: auto; }
+h1 { margin: 0; font-size: clamp(30px, 8vw, 60px); color: #e6263c; -webkit-text-stroke: 1px #1b2a59; }
+p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
+.heroes { display: grid; grid-template-columns: repeat(3, minmax(90px, 150px)); gap: 10px; }
+.hero { padding: 6px; border-radius: 20px; background: #fff; border: 4px solid #b9c4e0; color: #1b2a59; font-weight: bold; font-size: 14px; }
+.hero canvas { width: 80px; height: 80px; display: block; margin: 0 auto 4px; }
+.hero.selected { border-color: #e6263c; background: #fff3b8; transform: scale(1.04); }
+.hero.locked { opacity: .6; cursor: default; }
+.hero.locked canvas { filter: brightness(0) opacity(.35); }
+.big { padding: 14px 38px; border-radius: 40px; font-size: clamp(24px, 6vw, 36px); font-weight: bold; color: #fff; background: #d81f36; border: 4px solid #1b2a59; box-shadow: 0 6px 0 #1b2a59; }
+.big:active { transform: translateY(5px); box-shadow: 0 1px 0 #1b2a59; }
+.small { padding: 10px 22px; border-radius: 30px; font-size: 18px; font-weight: bold; background: #fff; color: #1b2a59; border: 3px solid #1b2a59; }
+#msgHero { width: 170px; height: 170px; }
+@media (max-height: 520px) {
+  .screen { padding-top: 14px; gap: 6px; }
+  .heroes { grid-template-columns: repeat(6, minmax(80px, 110px)); }
+  .hero canvas { width: 60px; height: 60px; }
+  #msgHero { width: 100px; height: 100px; }
+}
+#modes { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.hero small { display: block; font-size: 12px; font-weight: normal; }
+@media (min-width: 700px) and (min-height: 521px) { .heroes { grid-template-columns: repeat(4, minmax(110px, 160px)); } }
+
+/* Renkli menü: oyun düğmeleri her ekranda altta sabit kalır */
+#menu { padding-bottom: 0; background: linear-gradient(160deg, rgba(255, 240, 130, .85), rgba(255, 170, 210, .8) 50%, rgba(140, 215, 255, .85)); }
+#modes { position: sticky; bottom: 0; width: 100%; flex-wrap: nowrap; gap: 10px; padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); }
+#modes .big { flex: 1; max-width: 220px; padding: 8px 4px; font-size: clamp(18px, 4.6vw, 28px); border-radius: 24px; }
+#modes span { display: block; font-size: 1.3em; line-height: 1.2; }
+#playRun { background: #7a2fd0; }
+#playMatch { background: #0b7a38; }
+#playDuo { background: #1d5fd6; }
+#pick { background: rgba(255, 255, 255, .85); }
+#levels { display: flex; gap: 8px; }
+#levels button { padding: 8px 16px; border-radius: 20px; background: #fff; color: #1b2a59; border: 3px solid #1b2a59; font-weight: bold; font-size: 17px; }
+#levels button.selected { background: #1b2a59; color: #fff; }
+
+/* Engel atlama: basılı tutunca eğilir */
+#duck {
+  position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 100px; height: 100px;
+  border-radius: 50%; background: #ffd21f; color: #1b2a59; border: 4px solid #1b2a59; font-weight: bold; font-size: 19px; line-height: 1.1; padding: 0; touch-action: none;
+}
+#duck span { display: block; font-size: 30px; }
+#duck:active { background: #ff9a1f; transform: scale(.94); }

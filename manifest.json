@@ -1,0 +1,22 @@
+{
+  "name": "Meyve Kahramanları",
+  "short_name": "Meyve",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#4cc3ff",
+  "theme_color": "#4cc3ff",
+  "icons": [
+    {
+      "src": "simge-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "simge-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
