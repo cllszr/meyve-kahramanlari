@@ -779,7 +779,44 @@ VILLAINS.lahana = (c) => {
   c.beginPath(); c.moveTo(30, -14); c.quadraticCurveTo(14, 4, 26, 24); c.moveTo(-31, -8); c.quadraticCurveTo(-24, 10, -28, 20); c.stroke();
   shape(c, '#3f9e3a', (p) => { p.ellipse(8, -36, 14, 7, -0.4, 0, 7); });
 };
+
+// Acı Biber: çok hızlı gelir
+VILLAINS.biber = (c, t) => {
+  for (const [color, k] of [['#ff9a1f', 1], ['#ffe14d', 0.55]]) { c.fillStyle = color; c.beginPath(); c.moveTo(-20 * k, -30); c.lineTo(0, -30 - (28 + Math.sin(t * 25) * 5) * k); c.lineTo(20 * k, -30); c.fill(); }
+  shape(c, '#e6263c', (p) => { p.moveTo(-27, -28); p.quadraticCurveTo(0, -42, 27, -28); p.quadraticCurveTo(34, 12, 14, 32); p.quadraticCurveTo(6, 44, -8, 46); p.quadraticCurveTo(0, 36, -12, 28); p.quadraticCurveTo(-34, 8, -27, -28); });
+  shape(c, '#3f9e3a', (p) => { p.ellipse(0, -31, 20, 7, 0, 0, 7); });
+};
+
+// Böö Hayalet: bir görünür bir kaybolur
+VILLAINS.hayalet = (c) => {
+  shape(c, '#e9e2ff', (p) => { p.moveTo(-32, 38); p.lineTo(-32, -8); p.arc(0, -8, 32, Math.PI, 0); p.lineTo(32, 38); p.lineTo(21, 28); p.lineTo(11, 40); p.lineTo(0, 28); p.lineTo(-11, 40); p.lineTo(-21, 28); p.closePath(); });
+};
+
+// Vıcık Sakız: çarparsa ayağa yapışır, yerde zıplar
+VILLAINS.sakiz = (c) => {
+  shape(c, '#ff6fc0', (p) => { p.moveTo(-36, 4); p.bezierCurveTo(-42, -40, 42, -46, 37, 2); p.quadraticCurveTo(42, 34, 26, 32); p.quadraticCurveTo(20, 48, 11, 34); p.quadraticCurveTo(0, 30, -8, 36); p.quadraticCurveTo(-18, 46, -22, 32); p.quadraticCurveTo(-40, 32, -36, 4); });
+  c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.ellipse(-19, -22, 8, 4, -0.6, 0, 7); c.fill();
+};
+
+// Hüpür Süpürge: kahramanı kovalar
+VILLAINS.supurge = (c) => {
+  c.beginPath(); c.moveTo(18, -24); c.quadraticCurveTo(56, -50, 46, 22); c.strokeStyle = INK; c.lineWidth = 13; c.stroke(); c.strokeStyle = '#8fa0bd'; c.lineWidth = 7; c.stroke();
+  shape(c, '#3c4a63', (p) => { p.moveTo(38, 20); p.lineTo(54, 20); p.lineTo(60, 38); p.lineTo(32, 38); p.closePath(); });
+  for (const x of [-20, 16]) shape(c, '#3c4a63', (p) => { p.arc(x, 33, 8, 0, 7); });
+  shape(c, '#ff8a1f', (p) => { p.roundRect(-36, -32, 66, 64, 22); });
+};
 const VILLAIN_LOOKS = Object.keys(VILLAINS);
+// Yüzü ortada olanlar; ötekilerin yüzü biraz soldadır.
+const FACE_X = { corap: -2, biber: 0, hayalet: 0, sakiz: 0, supurge: -3, kral: 0 };
+
+// Küf Kral: Topla modunun patronu. Rastgele kötülere karışmasın diye listeden sonra eklenir.
+VILLAINS.kral = (c, t) => {
+  for (const side of [-1, 1]) shape(c, '#6f9e3c', (p) => { p.arc(side * 40, 14 + Math.sin(t * 6 + side) * 4, 10, 0, 7); });
+  shape(c, '#8fbf4d', (p) => { for (let n = 0; n <= 40; n++) { const a = n * Math.PI / 20, r = 37 + Math.sin(a * 7 + t * 2) * 3; p.lineTo(Math.cos(a) * r, 4 + Math.sin(a) * r); } p.closePath(); });
+  c.fillStyle = '#5d8a3c';
+  for (const [x, y, r] of [[-25, 14, 5], [26, 10, 6], [-13, 32, 4], [16, 30, 5]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+  shape(c, '#ffd21f', (p) => { p.moveTo(-24, -24); p.lineTo(-30, -52); p.lineTo(-13, -38); p.lineTo(0, -58); p.lineTo(13, -38); p.lineTo(30, -52); p.lineTo(24, -24); p.quadraticCurveTo(0, -32, -24, -24); p.closePath(); });
+};
 
 // Büyük engeller. (0, 0) engelin yere değdiği orta noktadır, 100 birim bir kahraman boyudur.
 const OBSTACLES = {
@@ -853,8 +890,8 @@ function drawVillain(c, kind, x, y, size, t) {
   c.translate(x, y);
   c.rotate(Math.sin(t * 5) * 0.15);
   c.scale(size / 100, size / 100);
-  VILLAINS[kind](c);
-  drawAngryFace(c, kind === 'corap' ? -2 : -10);
+  VILLAINS[kind](c, t);
+  drawAngryFace(c, FACE_X[kind] ?? -10);
   c.restore();
 }
 

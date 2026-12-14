@@ -21,8 +21,9 @@ const duoHero = (n) => HEROES[save.duo[n]] ?? HEROES[n];
 function startMatch() {
   myGoals = rivalGoals = 0;
   me = { shotIn: !duo && has('start') ? 0 : shotWait() };
-  // Bilgisayarın yönettiği rakip süper şut atamaz.
-  rival = { look: VILLAIN_LOOKS[(level - 1) % VILLAIN_LOOKS.length], shotIn: duo ? shotWait() : Infinity };
+  // Bilgisayarın yönettiği rakip yalnızca Zor ve Efsane'de süper şut atar.
+  const wait = difficulty().rivalShot || Infinity;
+  rival = { look: VILLAIN_LOOKS[(level - 1) % VILLAIN_LOOKS.length], shotIn: duo ? shotWait() : wait, wait: duo ? undefined : wait };
   kickoff(0);
   if (duo) kickoffIn = 2;   // oyuncular yerlerini görsün
 }
@@ -70,7 +71,7 @@ function kickBall(player, dir, radius) {
   ball.x = player.x + nx * reach;
   ball.y = Math.min(groundY() - u * 0.28, py + ny * reach);
   if (player.shotIn <= 0) {
-    player.shotIn = shotWait();
+    player.shotIn = player.wait ?? shotWait();
     ball.vx = dir * u * 11;
     ball.vy = -u * 2.6;
     burst(ball.x, ball.y, '#ffd21f', 'SÜPER ŞUT!');

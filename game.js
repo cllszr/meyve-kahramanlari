@@ -1,9 +1,12 @@
 // ---------- AYARLAR: oyunu kolaylaştırmak veya zorlaştırmak için bunlarla oynayın ----------
-// Zorluk: speed hız çarpanı, hearts can, crowd düşenlerin sıklığı, villains kötülerin çokluğu.
+// Zorluk: speed hız çarpanı, run Atla modunun hız çarpanı, hearts can, crowd düşenlerin sıklığı,
+// villains kötülerin çokluğu, most kötülerin en yüksek oranı, early yeni kötüler kaç bölüm erken çıkar,
+// rivalShot maçta rakibin süper şutu kaç saniyede dolar (0: atamaz), goal toplanacak meyve çarpanı.
 const DIFFICULTIES = [
-  { name: '🙂 Kolay', speed: 0.9, hearts: 4, crowd: 1, villains: 0.8 },
-  { name: '😎 Normal', speed: 1.15, hearts: 3, crowd: 1.2, villains: 1.2 },
-  { name: '🔥 Zor', speed: 1.4, hearts: 3, crowd: 1.5, villains: 1.6 },
+  { name: '🙂 Kolay', speed: 0.9, run: 0.9, hearts: 4, crowd: 1, villains: 0.8, most: 0.42, early: 0, rivalShot: 0, goal: 1 },
+  { name: '😎 Normal', speed: 1.15, run: 1.15, hearts: 3, crowd: 1.2, villains: 1.2, most: 0.42, early: 0, rivalShot: 0, goal: 1 },
+  { name: '🔥 Zor', speed: 1.65, run: 1.5, hearts: 3, crowd: 1.7, villains: 2.1, most: 0.46, early: 2, rivalShot: 12, goal: 1.3 },
+  { name: '🌋 Efsane', speed: 1.85, run: 1.65, hearts: 2, crowd: 1.9, villains: 2.6, most: 0.46, early: 4, rivalShot: 8, goal: 1.4 },
 ];
 const SETTINGS = {
   firstGoal: 10,          // 1. bölümde toplanacak meyve
@@ -20,6 +23,16 @@ const SETTINGS = {
   jetSeconds: 1.6,        // jetpack yakıtı: basılı tutunca kaç saniye uçar
   jetHeight: 2.3,         // jetpack ile çıkılan yükseklik (kahraman boyu)
   newHeroes: 2,           // her bölüm sonunda açılan kahraman sayısı
+  bossEvery: 3,           // Topla modunda kaç bölümde bir Küf Kral gelir
+  bossThrow: 2.4,         // Küf Kral kaç saniyede bir peynir atar (zorlukla sıklaşır)
+  stickySeconds: 2.5,     // sakız kaç saniye yavaşlatır
+};
+// Topla modunda sonradan gelen kötüler: ilk çıktıkları bölüm ve adları. Numaraları update() içinde.
+const NEW_VILLAINS = {
+  biber: { from: 2, name: 'Acı Biber' },
+  hayalet: { from: 3, name: 'Böö Hayalet' },
+  sakiz: { from: 4, name: 'Vıcık Sakız' },
+  supurge: { from: 5, name: 'Hüpür Süpürge' },
 };
 const PARTY = ['#ff3d81', '#ffd21f', '#3ccf5a', '#3d8bff', '#b65cff', '#ff8a1f'];
 // Her bölüm sıradaki dünyada geçer.
@@ -85,6 +98,7 @@ let level = 1, caught = 0, total = 0, hearts = SETTINGS.hearts;
 let items = [], sparks = [];
 let heroX = 0, targetX = 0;
 let time = 0, spawnIn = 0, superLeft = 0, safeLeft = 0;
+let stickyLeft = 0, throwIn = 0, bossOuch = 0;   // sakız ve Küf Kral
 const keys = { left: false, right: false, a: false, d: false, up: false, down: false };
 
 // Seçili kahramanın fotoğrafı silindiyse ilk kahramana dön.
@@ -95,7 +109,11 @@ const world = () => WORLDS[state === 'menu' ? 0 : (level - 1) % WORLDS.length];
 const maxHearts = () => difficulty().hearts + (has('heart') ? 1 : 0);
 const superTime = () => SETTINGS.superSeconds * (has('long') ? 1.6 : 1);
 const slowdown = () => (has('slow') ? 0.82 : 1);
-const goal = () => SETTINGS.firstGoal + (level - 1) * SETTINGS.goalStep;
+const threat = () => level + difficulty().early;   // hangi kötülerin çıkacağını belirler
+const isBoss = () => mode === 'catch' && level % SETTINGS.bossEvery === 0;
+const bossX = () => W / 2 + Math.sin(time * 0.9) * W * 0.32;
+const bossY = () => 70 + heroSize * 0.75;
+const goal = () => Math.round((SETTINGS.firstGoal + (level - 1) * SETTINGS.goalStep) * difficulty().goal);
 const basketY = () => H - heroSize * 1.35;
 // Engel atlamada EĞİL düğmesine yer açılır: dikeyde yerin altında, yatayda kahramanın solunda.
 const groundY = () => H - (mode === 'run' && H > W ? Math.max(heroSize * 0.35, 140) : heroSize * 0.35);
@@ -131,7 +149,8 @@ function startLevel() {
   hearts = maxHearts();
   superLeft = has('start') ? 4 : 0;
   combo = 0;
-  safeLeft = 0;
+  safeLeft = stickyLeft = bossOuch = 0;
+  throwIn = SETTINGS.bossThrow;
   spawnIn = 0.6;
   air = airSpeed = 0;
   jumpsLeft = 2;
@@ -141,6 +160,9 @@ function startLevel() {
   flyFinger = duckFinger = null;
   heroX = targetX = W / 2;
   if (mode === 'match') startMatch();
+  const fresh = Object.values(NEW_VILLAINS).find((v) => v.from === threat());
+  const news = isBoss() ? 'KÜF KRAL GELDİ!' : mode === 'catch' && fresh ? `Dikkat: ${fresh.name}!` : '';
+  if (news) sparks.push({ x: W / 2, y: H * 0.45, vx: 0, vy: -12, life: 2.2, text: news });
   setState('play');
 }
 
@@ -168,6 +190,11 @@ function updateHud() {
     return;
   }
   $('hearts').textContent = '❤️'.repeat(hearts) + '🤍'.repeat(Math.max(0, maxHearts() - hearts));
+  if (isBoss()) {   // çubuk Küf Kral'ın gücüdür, meyve topladıkça azalır
+    $('bar').style.width = `${Math.max(0, 1 - caught / goal()) * 100}%`;
+    $('count').textContent = `👑 Küf Kral: ${Math.max(0, goal() - caught)}`;
+    return;
+  }
   $('bar').style.width = `${(caught / goal()) * 100}%`;
   $('count').textContent = `🍓 ${Math.min(caught, goal())} / ${goal()}`;
 }
@@ -175,19 +202,35 @@ function updateHud() {
 function spawn() {
   const roll = Math.random();
   const powerChance = has('bolt') ? 0.1 : 0.05;
-  const villainChance = Math.min(0.42, (0.1 + level * 0.025) * difficulty().villains);
+  const villainChance = Math.min(difficulty().most, (0.1 + level * 0.025) * difficulty().villains) * (isBoss() ? 0.6 : 1);
   const size = heroSize * 0.55;
   const item = { x: size + Math.random() * (W - size * 2), y: -size, size, spin: Math.random() * 6 };
   if (roll < powerChance && superLeft <= 0) item.kind = 'power';
   else if (roll < powerChance + villainChance) {
     item.kind = 'villain';
-    item.look = VILLAIN_LOOKS[Math.floor(Math.random() * VILLAIN_LOOKS.length)];
-    item.sway = level >= 2 ? heroSize * (0.5 + Math.random()) : 0;   // 2. bölümden sonra sallanarak düşer
+    const looks = VILLAIN_LOOKS.filter((look) => (NEW_VILLAINS[look]?.from ?? 1) <= threat());
+    item.look = looks[Math.floor(Math.random() * looks.length)];
+    item.sway = threat() >= 2 && item.look !== 'supurge' && item.look !== 'biber' ? heroSize * (0.5 + Math.random()) : 0;   // 2. bölümden sonra sallanarak düşer
   } else {
     item.kind = 'fruit';
     item.look = FRUITS[Math.floor(Math.random() * FRUITS.length)];
   }
   items.push(item);
+}
+
+/** Küf Kral kahramanın durduğu yere peynir atar; gücü yarıya inince iki tane birden. */
+function updateBoss(dt, speed) {
+  bossOuch = Math.max(0, bossOuch - dt);
+  throwIn -= dt;
+  if (throwIn > 0) return;
+  const angry = caught >= goal() / 2;
+  throwIn = SETTINGS.bossThrow / difficulty().crowd;
+  const size = heroSize * 0.55, x = bossX(), y = bossY();
+  const seconds = (basketY() - y) / speed;
+  for (const aim of angry ? [heroX, heroX + (heroX < W / 2 ? 1 : -1) * heroSize * 2] : [heroX]) {
+    items.push({ kind: 'villain', look: 'peynir', x, y, size, spin: Math.random() * 6, vx: (aim - x) / seconds });
+  }
+  SOUNDS.hit();
 }
 
 function burst(x, y, color, text) {
@@ -211,7 +254,8 @@ function update(dt) {
   if (keys.right) targetX += step;
   const edge = heroSize * 0.45;
   targetX = Math.max(edge, Math.min(W - edge, targetX));
-  heroX += (targetX - heroX) * Math.min(1, dt * 16);
+  stickyLeft = Math.max(0, stickyLeft - dt);
+  heroX += (targetX - heroX) * Math.min(1, dt * (stickyLeft > 0 ? 3 : 16));
 
   spawnIn -= dt;
   if (spawnIn <= 0) {
@@ -221,9 +265,13 @@ function update(dt) {
 
   const speed = difficulty().speed * slowdown() * H * Math.min(SETTINGS.maxSpeed, SETTINGS.startSpeed + (level - 1) * SETTINGS.speedStep);
   const by = basketY();
+  if (isBoss()) updateBoss(dt, speed);
   for (const item of items) {
     const oldY = item.y;
-    item.y += speed * dt;
+    item.y += speed * dt * (item.look === 'biber' ? 1.6 : 1);
+    if (item.vx) item.x += item.vx * dt;
+    // Süpürge kovalar ama son anda vazgeçer, kaçmaya yer kalır.
+    if (item.look === 'supurge' && item.y < by * 0.65) item.x += Math.max(-1, Math.min(1, (heroX - item.x) / heroSize)) * W * 0.3 * difficulty().speed * dt;
     if (item.sway) item.x = Math.max(item.size, Math.min(W - item.size, item.x + Math.cos(time * 2.5 + item.spin) * item.sway * 2 * dt));
     if (superLeft > 0 && item.kind === 'fruit' && item.y > 0) {
       item.x += (heroX - item.x) * Math.min(1, dt * 5);   // mıknatıs
@@ -262,6 +310,10 @@ const HURDLES = [
   { look: 'recel', from: 2, up: 0.1, low: 0, high: 0.1, half: 0.95, big: true, hint: '🚀 BASILI TUT', fruits: [[-1, 1.9], [-0.3, 2.3], [0.4, 2.3], [1.1, 1.9]] },
   { look: 'bulut', from: 2, up: 1.85, low: 1.75, high: 1.9, fruits: UNDER },
   { look: 'lahana', from: 3, up: 0.34, low: 0, high: 0.4, fast: 1.2, fruits: [] },
+  { look: 'biber', from: 3, up: 0.36, low: 0, high: 0.45, fast: 1.5, fruits: [] },
+  { look: 'hayalet', from: 4, up: 0.36, low: 0, high: 0.45, fruits: OVER },
+  { look: 'sakiz', from: 4, up: 0.34, bounce: 0.7, fruits: [] },   // zıplar: üstünden atla veya yukarıdayken eğil
+  { look: 'supurge', from: 5, up: 0.36, low: 0, high: 0.5, fruits: OVER },
 ];
 
 /** Bir engel ve çevresine meyveler koyar. "up" yerden yüksekliktir (kahraman boyu). */
@@ -270,10 +322,11 @@ function spawnObstacle() {
   const add = (kind, look, dx, up, more) =>
     items.push({ ...more, kind, look, x: W + s + dx * s, up, y: groundY() - up * s, size: s * (kind === 'villain' ? 0.62 : 0.5), spin: Math.random() * 6 });
   const fruit = () => FRUITS[Math.floor(Math.random() * FRUITS.length)];
-  const choices = HURDLES.filter((h) => h.from <= level);
+  const choices = HURDLES.filter((h) => h.from <= threat());
   const hurdle = choices[Math.floor(Math.random() * choices.length)];
-  add('villain', hurdle.look, 0, hurdle.up, hurdle);
-  if (level >= 3 && hurdle.look === 'corap' && Math.random() < 0.5) add('villain', 'corap', 0.65, 0.34, hurdle);   // ikili engel
+  // Hızlı gelenler uzaktan başlar; böylece öndeki engele yetişip geçilmez bir ikili olmazlar.
+  add('villain', hurdle.look, ((hurdle.fast ?? 1) - 1) * (W + s - runnerX()) / s, hurdle.up, hurdle);
+  if (threat() >= 3 && hurdle.look === 'corap' && Math.random() < 0.5) add('villain', 'corap', 0.65, 0.34, hurdle);   // ikili engel
   if (Math.random() < 0.7) for (const [dx, up] of hurdle.fruits) add('fruit', fruit(), dx, up);
   if (Math.random() < (has('bolt') ? 0.25 : 0.12) && superLeft <= 0) add('power', null, 2, 1.5);
   else for (const dx of [2.2, 2.9]) add('fruit', fruit(), dx, 0.5);
@@ -281,7 +334,7 @@ function spawnObstacle() {
 
 function updateRun(dt) {
   const s = heroSize;
-  const speed = difficulty().speed * slowdown() * s * Math.min(SETTINGS.maxRunSpeed, SETTINGS.runSpeed + (level - 1) * SETTINGS.runSpeedStep);
+  const speed = difficulty().run * slowdown() * s * Math.min(SETTINGS.maxRunSpeed, SETTINGS.runSpeed + (level - 1) * SETTINGS.runSpeedStep);
   distance += speed * dt;
   heroX = runnerX();
 
@@ -319,6 +372,11 @@ function updateRun(dt) {
   const heroY = groundY() - s * height * 0.5 - air;
   for (const item of items) {
     item.x -= speed * dt * (item.fast ?? 1);
+    if (item.bounce) {
+      item.up = 0.34 + Math.abs(Math.sin(time * 3 + item.spin)) * item.bounce;
+      item.low = item.up - 0.3;
+      item.high = item.up + 0.15;
+    }
     item.y = groundY() - item.up * s;
     if (item.kind === 'villain') {
       if (Math.abs(item.x - heroX) < s * (item.half ?? 0.38) && air < s * item.high && air + s * height > s * item.low && safeLeft <= 0) {
@@ -364,8 +422,14 @@ function collect(item) {
     hearts--;
     combo = 0;
     safeLeft = 1.5;
-    burst(item.x, y, '#7fb83a', 'ÖÖÖ!');
+    const sticky = item.look === 'sakiz' && mode === 'catch';
+    if (sticky) stickyLeft = SETTINGS.stickySeconds;
+    burst(item.x, y, sticky ? '#ff6fc0' : '#7fb83a', sticky ? 'YAPIŞTIN!' : 'ÖÖÖ!');
     SOUNDS.hit();
+  }
+  if (isBoss() && item.kind === 'fruit') {
+    bossOuch = 0.25;
+    burst(bossX(), bossY(), '#8fbf4d');
   }
   updateHud();
   if (caught >= goal()) winLevel();
@@ -407,7 +471,7 @@ function winLevel() {
   saveBest();
   const hero = fresh[0] ?? currentHero();
   showMessage({
-    title: `${level}. Bölüm Tamam! 🎉`,
+    title: isBoss() ? 'Küf Kral kaçtı! 👑🎉' : `${level}. Bölüm Tamam! 🎉`,
     text: isNew ? `Yeni kahraman: ${fresh.map((h) => h.name).join(' ve ')}!` : mode === 'match' ? `Maçı ${myGoals} - ${rivalGoals} kazandın!` : `Toplam ${total} meyve topladın!`,
     button: '▶ DEVAM',
     hero,
@@ -509,7 +573,12 @@ function drawText(text, x, y, size, color) {
 
 function drawItem(item) {
   if (item.big) return drawObstacle(ctx, item.look, item.x, groundY(), heroSize, time + item.spin);
-  if (item.kind === 'villain') return drawVillain(ctx, item.look, item.x, item.y, item.size * 1.15, time + item.spin);
+  if (item.kind === 'villain') {
+    if (item.look === 'hayalet') ctx.globalAlpha = 0.2 + 0.8 * Math.max(0, Math.sin(time * 3.5 + item.spin));
+    drawVillain(ctx, item.look, item.x, item.y, item.size * 1.15, time + item.spin);
+    ctx.globalAlpha = 1;
+    return;
+  }
   ctx.save();
   ctx.translate(item.x, item.y);
   if (item.kind === 'power') {
@@ -568,6 +637,7 @@ function drawPlayer() {
   ctx.moveTo(heroX + s * 0.3, y); ctx.lineTo(heroX + s * 0.4, by + s * 0.22);
   ctx.stroke();
   drawHero(ctx, currentHero(), heroX, y, s, time, safeLeft > 0 ? 'ouch' : 'happy');
+  if (stickyLeft > 0) shape(ctx, '#ff6fc0', (p) => { p.ellipse(heroX, H - s * 0.12, s * 0.5, s * 0.1, 0, 0, 7); });
   // Sepet
   ctx.save();
   ctx.translate(heroX, by);
@@ -583,6 +653,11 @@ function draw() {
   if (state === 'menu') return;
   if (mode === 'match') drawMatch();
   else {
+    if (isBoss()) {
+      // Atmadan hemen önce titrer, meyve toplanınca büzülür.
+      const shake = throwIn < 0.5 ? Math.sin(time * 60) * 5 : 0;
+      drawVillain(ctx, 'kral', bossX() + shake, bossY(), heroSize * (bossOuch > 0 ? 1.1 : 1.35), time);
+    }
     items.forEach(drawItem);
     for (const item of items) if (item.hint && level <= 2) drawText(item.hint, item.x, groundY() - heroSize * 2.75, heroSize * 0.24, '#ffe14d');
     drawPlayer();
