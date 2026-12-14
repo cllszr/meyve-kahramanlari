@@ -77,8 +77,24 @@ const HEROES = [
   { id: 'sut', name: 'Lıkır Süt', cape: '#7a2fd0', mask: '#ff4fa0', power: 'heart' },
 ];
 
-// Bölüm geçtikçe açılan kahraman sayısı; fotoğrafla eklenenler hep açıktır.
+// Bölüm geçtikçe açılan kahraman sayısı; aşağıdakiler ve fotoğrafla eklenenler hep açıktır.
 const DRAWN_COUNT = HEROES.length;
+
+// Çocuğun tasarladığı kahramanlar: menüde en üstte durur, hemen seçilir ve havada uçar (fly).
+HEROES.push(
+  { id: 'roket', name: 'Roket', cape: '#ffd21f', mask: '#1b2a59', power: 'start' },
+  { id: 'patlamis', name: 'Patlamış Mısır', cape: '#e6263c', mask: '#2667ff', power: 'bolt' },
+  { id: 'ucandavul', name: 'Uçan Davul', cape: '#ffb300', mask: '#7a2fd0', power: 'bolt' },
+  { id: 'sandalye', name: 'Uçan Sandalye', cape: '#2667ff', mask: '#e6263c', power: 'start' },
+  { id: 'televizyon', name: 'Kanatlı Televizyon', cape: '#ff4fa0', mask: '#ff7a00', power: 'long' },
+  { id: 'hali', name: 'Sürünen Halı', cape: '#16a34a', mask: '#2667ff', power: 'wide' },
+  { id: 'koltuk', name: 'Parçalanmış Koltuk', cape: '#ffd21f', mask: '#e6263c', power: 'heart' },
+  { id: 'dusunensaat', name: 'Düşünen Saat', cape: '#ff7a00', mask: '#7a2fd0', power: 'slow' },
+  { id: 'mutfakrobotu', name: 'Delici Mutfak Robotu', cape: '#7a2fd0', mask: '#16a34a', power: 'long' },
+  { id: 'damacana', name: 'Yaralı Damacana', cape: '#e6263c', mask: '#1b2a59', power: 'heart' },
+);
+for (const hero of HEROES.slice(DRAWN_COUNT)) hero.fly = true;
+const READY_COUNT = HEROES.length;   // 7 ve sonrası fotoğraflar bunların arkasına eklenir
 const PHOTO_SLOTS = 6;   // 1-6 numaralı fotoğraflar ilk 6 çizimin yerine geçer
 
 /** resimler/<numara>.png, .jpg veya .jpeg dosyasını bulur; yoksa null döner. */
@@ -111,7 +127,7 @@ async function loadPhotos(onLoad) {
       if (number > PHOTO_SLOTS) return;
       continue;
     }
-    const index = number <= PHOTO_SLOTS ? number - 1 : DRAWN_COUNT + number - PHOTO_SLOTS - 1;
+    const index = number <= PHOTO_SLOTS ? number - 1 : READY_COUNT + number - PHOTO_SLOTS - 1;
     const powers = Object.keys(POWERS);
     const hero = HEROES[index] ?? { name: `Kahraman ${number}`, power: powers[number % powers.length] };
     Object.assign(hero, found);
@@ -556,6 +572,129 @@ const BODIES = {
     c.fillStyle = '#4aa8ff';
     c.beginPath(); c.moveTo(-29, 26); c.quadraticCurveTo(-15, 18, 0, 26); c.quadraticCurveTo(15, 34, 29, 26); c.lineTo(29, 34); c.lineTo(-29, 34); c.fill();
   },
+  // ---------- Çocuğun tasarladıkları (t: animasyon zamanı) ----------
+  roket(c, t) {
+    const long = 60 + Math.sin(t * 30) * 5;
+    for (const [color, w, y] of [['#ff7a00', 15, long], ['#ffe14d', 8, long - 9]]) { c.fillStyle = color; c.beginPath(); c.moveTo(-w, 34); c.lineTo(w, 34); c.lineTo(0, y); c.fill(); }
+    for (const side of [-1, 1]) shape(c, '#3d8bff', (p) => { p.moveTo(side * 24, -2); p.quadraticCurveTo(side * 48, 10, side * 46, 40); p.lineTo(side * 20, 28); p.closePath(); });
+    shape(c, '#ff3d4f', (p) => { p.moveTo(0, -56); p.quadraticCurveTo(38, -24, 28, 20); p.lineTo(20, 36); p.lineTo(-20, 36); p.lineTo(-28, 20); p.quadraticCurveTo(-38, -24, 0, -56); });
+    shape(c, '#ffe14d', (p) => { p.moveTo(0, -56); p.quadraticCurveTo(15, -43, 22, -29); p.quadraticCurveTo(0, -22, -22, -29); p.quadraticCurveTo(-15, -43, 0, -56); });
+    c.fillStyle = '#fff'; c.fillRect(-23, 26, 46, 5);
+  },
+  patlamis(c, t) {
+    for (let n = 0; n < 5; n++) {   // çevresinde sıçrayan taneler
+      const a = n * 1.257 + t, r = 50 + Math.sin(t * 5 + n) * 4;
+      shape(c, '#ffc021', (p) => { p.ellipse(Math.cos(a) * r, Math.sin(a) * r * 0.9, 5, 4, a, 0, 7); });
+    }
+    const puffs = [[-23, -18, 17], [2, -27, 19], [25, -15, 16], [29, 8, 15], [14, 24, 16], [-13, 24, 16], [-29, 6, 16]];
+    for (const [x, y, r] of puffs) shape(c, '#fff8dc', (p) => { p.arc(x, y, r, 0, 7); });
+    c.fillStyle = '#fff8dc'; c.beginPath(); c.ellipse(0, 2, 33, 27, 0, 0, 7); c.fill();
+    c.fillStyle = '#ffd35c';
+    for (const [x, y] of [[-27, -20], [4, -33], [30, 10], [-27, 13]]) { c.beginPath(); c.ellipse(x, y, 6, 4, 0.5, 0, 7); c.fill(); }
+  },
+  ucandavul(c, t) {
+    shape(c, '#3d8bff', (p) => { p.roundRect(-36, -22, 72, 58, 8); });
+    c.strokeStyle = '#fff'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(-33, 32); c.lineTo(-22, 12); c.lineTo(-11, 32); c.moveTo(11, 32); c.lineTo(22, 12); c.lineTo(33, 32); c.stroke();
+    shape(c, '#fff6d6', (p) => { p.ellipse(0, -22, 36, 9, 0, 0, 7); });
+    for (const side of [-1, 1]) {   // tokmaklar kimse tutmadan havada vurur
+      c.save(); c.translate(side * 34, -46 + Math.sin(t * 10 + side * 1.5) * 6); c.rotate(side * -0.5);
+      shape(c, '#c9823a', (p) => { p.roundRect(-3, -14, 6, 26, 3); });
+      shape(c, '#ff5a36', (p) => { p.arc(0, 14, 8, 0, 7); });
+      c.restore();
+    }
+  },
+  sandalye(c) {
+    for (const side of [-1, 1]) {
+      shape(c, '#a65f2b', (p) => { p.roundRect(side * 19 - 4, 26, 8, 22, 3); });
+      shape(c, '#a65f2b', (p) => { p.roundRect(side * 34 - 4, 26, 8, 28, 3); });
+      shape(c, '#c9823a', (p) => { p.roundRect(side * 31 - 5, -52, 10, 80, 5); });
+    }
+    shape(c, '#e0a052', (p) => { p.roundRect(-30, -46, 60, 15, 5); });
+    shape(c, '#e0a052', (p) => { p.roundRect(-30, -24, 60, 50, 6); });
+    shape(c, '#3ccf5a', (p) => { p.roundRect(-43, 25, 86, 12, 6); });
+  },
+  televizyon(c, t) {
+    for (const side of [-1, 1]) {
+      c.save(); c.scale(side, 1); c.translate(34, -4); c.rotate(Math.sin(t * 9) * 0.3 - 0.1);
+      shape(c, '#fff', (p) => { p.moveTo(0, -10); p.quadraticCurveTo(14, -38, 32, -36); p.quadraticCurveTo(34, -24, 27, -18); p.quadraticCurveTo(32, -10, 22, -4); p.quadraticCurveTo(24, 5, 0, 12); p.closePath(); });
+      c.restore();
+    }
+    shape(c, '#3c4a63', (p) => { p.roundRect(-20, 34, 40, 8, 4); });
+    shape(c, '#3c4a63', (p) => { p.roundRect(-41, -32, 82, 66, 8); });
+    shape(c, '#8fe3ff', (p) => { p.roundRect(-34, -25, 68, 52, 5); });
+    c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(22, -20); c.lineTo(28, -20); c.moveTo(-29, 14); c.lineTo(-29, 21); c.stroke();
+  },
+  hali(c, t) {
+    // Kenarları tırtıl gibi dalgalanır.
+    const wave = (x) => Math.sin(x * 0.09 + t * 6) * 5 * Math.abs(x) / 50;
+    const rug = (left, right, top, bottom) => (p) => {
+      for (let x = left; x <= right; x += 4) p.lineTo(x, top + wave(x));
+      for (let x = right; x >= left; x -= 4) p.lineTo(x, bottom + wave(x));
+      p.closePath();
+    };
+    c.strokeStyle = INK; c.lineWidth = 3; c.lineCap = 'round';
+    for (const side of [-1, 1]) for (let y = -20; y <= 28; y += 8) { c.beginPath(); c.moveTo(side * 48, y + wave(side * 48)); c.lineTo(side * 57, y + wave(side * 57)); c.stroke(); }
+    shape(c, '#d8334a', rug(-48, 48, -26, 33));
+    for (const side of [-1, 1]) {
+      shape(c, '#ffd21f', side < 0 ? rug(-44, -36, -26, 33) : rug(36, 44, -26, 33));
+      shape(c, '#35c6b4', (p) => { p.moveTo(side * 31, 8); p.lineTo(side * 35, 16); p.lineTo(side * 31, 24); p.lineTo(side * 27, 16); p.closePath(); });
+    }
+    shape(c, '#ffd21f', (p) => { p.moveTo(0, -24); p.lineTo(7, -19); p.lineTo(0, -14); p.lineTo(-7, -19); p.closePath(); });
+  },
+  koltuk(c, t) {
+    const drift = Math.sin(t * 4) * 2;
+    // Kopan parçalar gövdenin çevresinde süzülür.
+    for (const [x, y, a] of [[-40, -38, 0.4], [43, -30, -0.5], [46, 38, 0.8]]) { c.save(); c.translate(x, y + drift); c.rotate(a + drift * 0.05); shape(c, '#b65cff', (p) => { p.moveTo(-7, -6); p.lineTo(6, -8); p.lineTo(8, 5); p.lineTo(-4, 7); p.closePath(); }); c.restore(); }
+    c.strokeStyle = INK; c.lineWidth = 3.5;   // fırlayan yay
+    c.beginPath(); c.moveTo(13, -36); for (let n = 1; n <= 5; n++) c.lineTo(13 + (n % 2 ? 7 : -3), -36 - n * 4); c.stroke();
+    shape(c, '#b65cff', (p) => { p.moveTo(-31, 28); p.lineTo(-31, -26); p.quadraticCurveTo(-29, -42, -12, -42); p.lineTo(-4, -33); p.lineTo(3, -42); p.lineTo(9, -34); p.lineTo(18, -41); p.quadraticCurveTo(31, -38, 31, -24); p.lineTo(31, 28); p.closePath(); });
+    shape(c, '#d29bff', (p) => { p.roundRect(-27, 23, 54, 14, 5); });
+    for (const side of [-1, 1]) { c.save(); c.translate(side * (39 + drift * 0.5), 14); c.rotate(side * 0.16); shape(c, '#9a3fe6', (p) => { p.roundRect(-8, -20, 16, 43, 8); }); c.restore(); }
+    c.strokeStyle = INK; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(-4, -33); c.lineTo(-9, -26); c.lineTo(-2, -21); c.lineTo(-6, -15); c.stroke();
+    for (const [x, y] of [[-22, -31], [-16, -35]]) shape(c, '#fff', (p) => { p.arc(x, y, 5, 0, 7); });
+  },
+  dusunensaat(c, t) {
+    for (const [x, y, r] of [[25, -33, 3.5], [32, -41, 5]]) shape(c, '#fff', (p) => { p.arc(x, y, r, 0, 7); });
+    shape(c, '#fff', (p) => { p.ellipse(44, -55, 15, 12, 0, 0, 7); });
+    c.fillStyle = INK;   // düşünce balonunda sırayla beliren noktalar
+    for (let n = 0; n < 3; n++) { c.beginPath(); c.arc(37 + n * 7, -55, Math.floor(t * 2) % 3 === n ? 3 : 1.8, 0, 7); c.fill(); }
+    shape(c, '#22b8a6', (p) => { p.arc(-3, 2, 37, 0, 7); });
+    shape(c, '#fffdf2', (p) => { p.arc(-3, 2, 30, 0, 7); });
+    c.strokeStyle = INK; c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath(); for (const [x, y] of [[-3, -24], [-3, 28]]) { c.moveTo(x, y - 2); c.lineTo(x, y + 2); }
+    c.moveTo(-3, -14); c.lineTo(8, -22); c.stroke();
+    shape(c, '#ffc021', (p) => { p.roundRect(10, 22, 24, 11, 5); });   // çenesindeki eli
+    shape(c, '#ffc021', (p) => { p.arc(12, 25, 7, 0, 7); });
+  },
+  mutfakrobotu(c, t) {
+    // Altındaki matkap döner.
+    const drill = (p) => { p.moveTo(-15, 32); p.lineTo(15, 32); p.lineTo(0, 64); p.closePath(); };
+    shape(c, '#c9d3e6', drill);
+    c.save(); c.beginPath(); drill(c); c.clip(); c.strokeStyle = INK; c.lineWidth = 3;
+    for (let n = -1; n < 5; n++) { const y = 30 + n * 8 + (t * 40) % 8; c.beginPath(); c.moveTo(-16, y); c.lineTo(16, y + 7); c.stroke(); }
+    c.restore();
+    shape(c, '#e6263c', (p) => { p.roundRect(-9, -56, 18, 9, 4); });
+    shape(c, 'rgba(200,240,255,.95)', (p) => { p.moveTo(-31, -46); p.lineTo(31, -46); p.lineTo(25, -15); p.lineTo(-25, -15); p.closePath(); });
+    c.fillStyle = '#ff8a1f'; for (const [x, y] of [[-14, -24], [2, -27], [15, -23]]) { c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); }
+    shape(c, '#ff5a6e', (p) => { p.roundRect(-34, -50, 68, 8, 4); });
+    shape(c, '#ff5a6e', (p) => { p.roundRect(-35, -18, 70, 53, 12); });
+    for (const side of [-1, 1]) shape(c, '#ffe14d', (p) => { p.arc(side * 25, 22, 5, 0, 7); });
+  },
+  damacana(c, t) {
+    shape(c, '#2667ff', (p) => { p.roundRect(-13, -56, 26, 12, 4); });
+    shape(c, '#8fd4ff', (p) => { p.moveTo(-10, -44); p.lineTo(10, -44); p.quadraticCurveTo(12, -36, 24, -33); p.quadraticCurveTo(35, -30, 35, -18); p.lineTo(35, 30); p.quadraticCurveTo(35, 38, 27, 38); p.lineTo(-27, 38); p.quadraticCurveTo(-35, 38, -35, 30); p.lineTo(-35, -18); p.quadraticCurveTo(-35, -30, -24, -33); p.quadraticCurveTo(-12, -36, -10, -44); p.closePath(); });
+    c.strokeStyle = '#4aa8ff'; c.lineWidth = 3; c.beginPath(); c.moveTo(-32, 27); c.lineTo(32, 27); c.stroke();
+    for (const [x, y, a] of [[20, -25, 0.5], [-24, 19, -0.6]]) {   // yara bantları
+      c.save(); c.translate(x, y); c.rotate(a);
+      for (const turn of [0, Math.PI / 2]) { c.rotate(turn); shape(c, '#ffd9a8', (p) => { p.roundRect(-12, -4, 24, 8, 4); }); }
+      c.restore();
+    }
+    const fall = (t * 0.8) % 1;   // yarasından damlayan su
+    shape(c, '#4aa8ff', (p) => { const y = 18 + fall * 26; p.moveTo(42, y - 8); p.quadraticCurveTo(50, y + 5, 42, y + 5); p.quadraticCurveTo(34, y + 5, 42, y - 8); });
+  },
 };
 
 /** @param t animasyon zamanı (saniye)  @param mood 'happy' | 'ouch'  @param stride koşarken adım (-1..1) */
@@ -569,6 +708,7 @@ function drawHero(c, hero, x, y, size, t = 0, mood = 'happy', stride = 0) {
     c.restore();
     return;
   }
+  if (hero.fly) c.translate(0, -9 + Math.sin(t * 4) * 5);   // havada süzülür
   // Pelerin
   const wave = Math.sin(t * 6) * 5;
   shape(c, hero.cape, (p) => {
@@ -577,10 +717,13 @@ function drawHero(c, hero, x, y, size, t = 0, mood = 'happy', stride = 0) {
     p.quadraticCurveTo(0, 32, -42 + wave, 42);
     p.quadraticCurveTo(-40, 15, -22, -10);
   });
-  // Bacaklar
-  c.strokeStyle = INK; c.lineWidth = 6; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-11, 32); c.lineTo(-12 + stride * 14, 45 - Math.max(0, stride) * 5); c.moveTo(11, 32); c.lineTo(12 - stride * 14, 45 + Math.min(0, stride) * 5); c.stroke();
-  BODIES[hero.id](c);
+  // Bacaklar; uçanların bacağı yoktur, altlarında rüzgâr çizgileri vardır
+  c.strokeStyle = hero.fly ? '#6fb4ff' : INK; c.lineWidth = hero.fly ? 4 : 6; c.lineCap = 'round';
+  c.beginPath();
+  if (hero.fly) for (const x of [-24, 0, 24]) { const y = 53 + Math.sin(t * 9 + x) * 3; c.moveTo(x, y); c.lineTo(x, y + 8); }
+  else { c.moveTo(-11, 32); c.lineTo(-12 + stride * 14, 45 - Math.max(0, stride) * 5); c.moveTo(11, 32); c.lineTo(12 - stride * 14, 45 + Math.min(0, stride) * 5); }
+  c.stroke();
+  BODIES[hero.id](c, t);
   // Maske ve gözler
   shape(c, hero.mask, (p) => { p.roundRect(-25, -13, 50, 20, 10); });
   for (const side of [-1, 1]) {

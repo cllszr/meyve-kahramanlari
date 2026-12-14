@@ -604,13 +604,14 @@ function draw() {
 
 function paintHero(target, hero, size) {
   target.width = target.height = size * 2;
-  drawHero(target.getContext('2d'), hero, size, size, size * 1.8);
+  // Uçanların kanadı, balonu taşmasın diye biraz küçük çizilir.
+  drawHero(target.getContext('2d'), hero, size, size * (hero.fly ? 1.11 : 1), size * (hero.fly ? 1.43 : 1.8));
 }
 
 // ---------- MENÜ ----------
 /** Kahraman düğmeleri. open: kaç çizili kahraman açık, onPick: seçilen numarayla çağrılır. */
 function heroButtons({ open, selected, powers, onPick }) {
-  return HEROES.map((hero, i) => {
+  const buttons = HEROES.map((hero, i) => {
     const locked = i >= open && i < DRAWN_COUNT;
     const button = document.createElement('button');
     button.className = `hero${locked ? ' locked' : ''}${i === selected ? ' selected' : ''}`;
@@ -626,6 +627,8 @@ function heroButtons({ open, selected, powers, onPick }) {
     button.onclick = () => onPick(i);
     return button;
   });
+  // Çocuğun tasarladığı kahramanlar en üstte durur.
+  return [...buttons.slice(DRAWN_COUNT, READY_COUNT), ...buttons.slice(0, DRAWN_COUNT), ...buttons.slice(READY_COUNT)];
 }
 
 function buildMenu() {
