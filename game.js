@@ -108,14 +108,23 @@ const SOUNDS = {
   lose: () => beep([392, 330, 262], 'triangle', 0.25),
 };
 
-// Her kahramanın kendine özgü kısa sesi: notalar adından, ses tınısı gücünden gelir.
-const VOICES = { heart: 'sine', wide: 'triangle', long: 'square', slow: 'sine', bolt: 'sawtooth', start: 'square' };
+// Kahramanın sesi: adına uyan ses sesler.js içindedir. Fotoğraflı kahramanlar adlarından üretilen bir melodi çalar.
 const NOTES = [392, 440, 494, 523, 587, 659, 784, 880];
+let voiceOut;
 function heroVoice(hero) {
-  const seed = heroSeed(hero);
-  const low = hero.power === 'slow' ? 0.5 : 1;   // zamanı yavaşlatanların sesi kalındır
-  const notes = [0, 1, 2].map((n) => NOTES[Math.floor(seed / 8 ** n) % 8] * low);
-  beep([...notes, NOTES[7] * low], VOICES[hero.power] ?? 'triangle', hero.fly ? 0.1 : 0.13);
+  if (save.muted) return;
+  const parts = hero.photo ? null : HERO_SOUNDS[hero.id];
+  if (!parts) {
+    const seed = heroSeed({ name: hero.name });
+    return beep([...[0, 1, 2].map((n) => NOTES[Math.floor(seed / 8 ** n) % 8]), 1047], 'triangle', 0.15);
+  }
+  audio ??= new AudioContext();
+  audio.resume();
+  // Hızlı hızlı kahraman seçilince sesler üst üste binmesin: önceki ses susar.
+  voiceOut?.gain.setTargetAtTime(0, audio.currentTime, 0.02);
+  voiceOut = audio.createGain();
+  voiceOut.connect(audio.destination);
+  playParts(audio, parts, voiceOut, audio.currentTime + 0.03);
 }
 
 // Sevinç gösterisi: kahraman kısa bir süre zıplar ve güler. Maçta yalnızca gol atan (cheerPlayer) sevinir.
