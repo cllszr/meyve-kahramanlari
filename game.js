@@ -65,6 +65,7 @@ const TWIST_ORDER = {
   run: ['kapi', 'ay', 'karanlik', 'altin', 'turbo'],
   match: ['balon', 'ay', 'devtop', 'buz', 'ruzgar'],
   race: ['yagmur', 'altin', 'karanlik', 'roket', 'ruzgar'],
+  fly: ['altin', 'ruzgar', 'dev', 'karanlik', 'firtina'],
 };
 const FRUITS = ['🍎', '🍌', '🍓', '🍇', '🍊', '🍉', '🍒', '🍐', '🍑', '🥝'];
 
@@ -73,8 +74,9 @@ const canvas = $('game');
 const ctx = canvas.getContext('2d');
 
 // ---------- KAYIT (rekor ve açılan kahramanlar bu cihazda saklanır) ----------
-const save = { best: 0, unlocked: 1, hero: 0, muted: false, difficulty: 1, duo: [0, 1], car: 0 };
+const save = { best: 0, unlocked: 1, hero: 0, muted: false, difficulty: 1, duo: [0, 1], car: 0, stars: 0, bought: [], giftDay: '', giftCount: 0, streak: 0 };
 try { Object.assign(save, JSON.parse(localStorage.getItem('meyve-kahramanlari'))); } catch { /* kayıt yok */ }
+if (!Array.isArray(save.bought)) save.bought = [];
 function store() {
   try { localStorage.setItem('meyve-kahramanlari', JSON.stringify(save)); } catch { /* gizli sekme */ }
 }
@@ -138,7 +140,7 @@ const heroMood = (hurt) => (hurt ? 'ouch' : cheerLeft > 0 ? 'cheer' : 'happy');
 // ---------- OYUN DURUMU ----------
 let W = 0, H = 0, heroSize = 100;
 let state = 'menu';       // menu | play | pause | message
-let mode = 'catch';       // catch: meyve topla | run: engel atla | match: maç | race: yarış
+let mode = 'catch';       // catch: meyve topla | run: engel atla | fly: pervaneyle uç | match: maç | race: yarış
 let air = 0, airSpeed = 0, jumpsLeft = 2;   // engel atlama: yerden yükseklik ve zıplama
 let fuel = 0, holdTime = 0, flying = false;   // jetpack
 let flyFinger = null, duckFinger = null;      // basılı tutan parmaklar (pointerId)
@@ -220,6 +222,7 @@ function startLevel() {
   heroX = targetX = W / 2;
   if (mode === 'match') startMatch();
   if (mode === 'race') startRace();
+  if (mode === 'fly') startFly();
   const fresh = Object.values(NEW_VILLAINS).find((v) => v.from === threat());
   const news = isBoss() ? 'KÜF KRAL GELDİ!' : mode === 'catch' && fresh ? `Dikkat: ${fresh.name}!` : '';
   if (twist()) sparks.push({ x: W / 2, y: H * 0.36, vx: 0, vy: -12, life: 2.6, text: TWISTS[twist()] });
@@ -230,7 +233,7 @@ function startLevel() {
 function setState(next) {
   state = next;
   $('menu').hidden = next !== 'menu';
-  $('pick').hidden = $('online').hidden = true;
+  $('pick').hidden = $('online').hidden = $('gift').hidden = true;
   $('message').hidden = next !== 'message' && next !== 'pause';
   $('hud').hidden = next !== 'play';
   $('duck').hidden = next !== 'play' || mode !== 'run';
@@ -249,6 +252,12 @@ function updateHud() {
     $('hearts').textContent = '⚽'.repeat(myGoals);
     $('bar').style.width = `${(myGoals / MATCH.goals) * 100}%`;
     $('count').textContent = `Sen ${myGoals} - ${rivalGoals} Rakip`;
+    return;
+  }
+  if (mode === 'fly') {
+    $('hearts').textContent = '❤️'.repeat(hearts) + '🤍'.repeat(Math.max(0, maxHearts() - hearts));
+    $('bar').style.width = `${Math.min(1, flown / flyGoal) * 100}%`;
+    $('count').textContent = `🎈 ${meters(flown)} / ${meters(flyGoal)} m`;
     return;
   }
   if (mode === 'race') {
@@ -321,6 +330,7 @@ function update(dt) {
   if (mode === 'run') return updateRun(dt);
   if (mode === 'match') return updateMatch(dt);
   if (mode === 'race') return updateRace(dt);
+  if (mode === 'fly') return updateFly(dt);
 
   const step = W * 0.9 * dt;
   if (keys.left) targetX -= step;
@@ -491,7 +501,7 @@ function updateRun(dt) {
 }
 
 function collect(item) {
-  const y = mode === 'run' ? item.y : basketY();
+  const y = mode === 'run' || mode === 'fly' ? item.y : basketY();
   if (item.kind === 'fruit') {
     caught += item.worth ?? 1;
     total += item.worth ?? 1;
@@ -545,9 +555,11 @@ function updateSparks(dt) {
 
 // ---------- BÖLÜM SONU ----------
 let onMessageButton = () => {};
-function showMessage({ title, text, button, hero, action, next = 'message', mood = 'happy' }) {
+function showMessage({ title, text, button, hero, action, next = 'message', mood = 'happy', stars = 0 }) {
   $('msgTitle').textContent = title;
   $('msgText').textContent = text;
+  $('msgStars').hidden = !stars;
+  $('msgStars').textContent = `⭐ +${stars} yıldız! (Toplam ${save.stars})`;
   $('msgButton').textContent = button;
   showLive($('msgHero'), hero, 170, mood);
   onMessageButton = action;
@@ -562,9 +574,9 @@ function saveBest() {
 function winLevel() {
   SOUNDS.win();
   for (let i = 0; i < 12; i++) burst(Math.random() * W, Math.random() * H * 0.6, PARTY[i % PARTY.length]);
-  const fresh = HEROES.slice(save.unlocked, Math.min(DRAWN_COUNT, save.unlocked + SETTINGS.newHeroes));
+  const fresh = unlockNext(SETTINGS.newHeroes);
   const isNew = fresh.length > 0;
-  save.unlocked += fresh.length;
+  const stars = addStars(REWARDS.win + REWARDS.hard[save.difficulty]);
   saveBest();
   const hero = fresh[0] ?? currentHero();
   showMessage({
@@ -573,6 +585,7 @@ function winLevel() {
     button: '▶ DEVAM',
     hero,
     mood: 'cheer',
+    stars,
     action: () => { level++; startLevel(); },
   });
   setTimeout(() => heroVoice(hero), 1000);   // zafer müziğinden sonra kahraman kendi sesiyle sevinir
@@ -583,6 +596,7 @@ function loseLevel() {
   saveBest();
   showMessage({
     title: 'Az kaldı! 💪',
+    stars: addStars(REWARDS.lose),
     text: mode === 'match' ? `Maç ${myGoals} - ${rivalGoals} bitti. Rövanş?` : mode === 'race' ? `${place}. oldun. ${raceGoal()}` : `${total} meyve topladın!`,
     button: '🔄 TEKRAR',
     hero: currentHero(),
@@ -607,6 +621,7 @@ function pause(fromNet = false) {
 // ---------- ÇİZİM ----------
 function drawBackground() {
   if (mode === 'race' && state !== 'menu') return drawRoad();
+  if (mode === 'fly' && state !== 'menu') return drawFlySky();
   const place = world();
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, place.sky[0]);
@@ -699,7 +714,7 @@ function drawItem(item) {
 /** Karanlık bölüm: kahramanın çevresi aydınlık, gerisi loş. */
 function drawDark() {
   const run = mode === 'run', s = heroSize;
-  const x = heroX + (run ? s * 1.6 : 0), y = run ? groundY() - s * 1.3 : H - s * 2.2, r = s * (run ? 4 : 3.4);
+  const x = heroX + (run ? s * 1.6 : 0), y = run ? groundY() - s * 1.3 : mode === 'fly' ? flyY() - s * 1.2 : H - s * 2.2, r = s * (run ? 4 : 3.4);
   const light = ctx.createRadialGradient(x, y, r * 0.45, x, y, r);
   light.addColorStop(0, 'rgba(12,8,45,0)');
   light.addColorStop(1, 'rgba(12,8,45,.84)');
@@ -766,6 +781,7 @@ function draw() {
   if (state === 'menu') return;
   if (mode === 'match') drawMatch();
   else if (mode === 'race') drawRace();
+  else if (mode === 'fly') drawFly();
   else {
     if (isBoss()) {
       // Atmadan hemen önce titrer, meyve toplanınca büzülür.
@@ -813,23 +829,23 @@ function animateLive(dt) {
 }
 
 // ---------- MENÜ ----------
-/** Kahraman düğmeleri. open: kaç çizili kahraman açık, onPick: seçilen numarayla çağrılır. */
-function heroButtons({ open, selected, powers, onPick }) {
+/** Kahraman düğmeleri. open: kaç çizili kahraman açık, onPick: seçilen numarayla çağrılır, onBuy: kilitliye dokununca. */
+function heroButtons({ open, selected, powers, onPick, onBuy }) {
   const buttons = HEROES.map((hero, i) => {
-    const locked = i >= open && i < DRAWN_COUNT;
+    const locked = heroLocked(i, open);
     const button = document.createElement('button');
     button.className = `hero${locked ? ' locked' : ''}${i === selected ? ' selected' : ''}`;
-    button.disabled = locked;
+    button.disabled = locked && !onBuy;
     const picture = document.createElement('canvas');
     if (i === selected) showLive(picture, hero, 80);
     else paintHero(picture, hero, 80);
     button.append(picture, locked ? '🔒 ???' : hero.name);
     if (powers || locked) {
       const power = document.createElement('small');
-      power.textContent = locked ? 'Bölüm geç, aç!' : POWERS[hero.power];
+      power.textContent = locked ? (onBuy ? `⭐ ${REWARDS.heroPrice} ile aç` : 'Bölüm geç, aç!') : POWERS[hero.power];
       button.append(power);
     }
-    button.onclick = () => onPick(i);
+    button.onclick = () => (locked ? onBuy(i) : onPick(i));
     return button;
   });
   // Çocuğun tasarladığı kahramanlar en üstte durur.
@@ -837,6 +853,10 @@ function heroButtons({ open, selected, powers, onPick }) {
 }
 
 function buildMenu() {
+  const hero = currentHero();
+  showLive($('heroBig'), hero, 70);
+  $('heroName').textContent = hero.name;
+  $('heroPower').textContent = POWERS[hero.power] ?? '';
   $('levels').replaceChildren(...DIFFICULTIES.map((option, i) => {
     const button = document.createElement('button');
     button.textContent = option.name;
@@ -844,17 +864,27 @@ function buildMenu() {
     button.onclick = () => { save.difficulty = i; store(); SOUNDS.fruit(); buildMenu(); };
     return button;
   }));
-  $('heroes').replaceChildren(...heroButtons({
-    open: save.unlocked, selected: save.hero, powers: true,
-    onPick: (i) => {
-      save.hero = i;
-      store();
-      heroVoice(HEROES[i]);
-      buildMenu();
-      live.cheerUntil = liveTime + 1.2;   // seçilen kahraman sevinir
-    },
-  }));
   $('best').textContent = save.best ? `🏆 Rekor: ${save.best} meyve` : '';
+  updateStars();
+}
+
+/** Kahraman seçme ekranı: kilitli kahramanlar yıldızla açılabilir. */
+function buildHeroPick() {
+  $('pickTitle').textContent = '🦸 Kahramanını seç!';
+  $('pickTitle').style.color = '';
+  $('pickHint').textContent = `⭐ ${save.stars} yıldızın var. Kilitli kahramanı ${REWARDS.heroPrice} yıldızla açabilirsin!`;
+  const pickHero = (i) => {
+    save.hero = i;
+    store();
+    heroVoice(HEROES[i]);
+    openMenu();
+    live.cheerUntil = liveTime + 1.2;   // seçilen kahraman sevinir
+  };
+  $('pickHeroes').replaceChildren(...heroButtons({
+    open: save.unlocked, selected: save.hero, powers: true,
+    onPick: pickHero,
+    onBuy: (i) => buyHero(i, () => { buildHeroPick(); setTimeout(() => pickHero(i), 1600); }),
+  }));
 }
 
 function openMenu() {
@@ -866,6 +896,7 @@ function openMenu() {
 /** İki kişilik maç: önce mavi (0), sonra kırmızı (1) oyuncu seçer, maç başlar. Yarışta ('car') araba seçilir. */
 let picking = 0;
 function buildPick() {
+  if (picking === 'hero') return buildHeroPick();
   if (picking === 'car' || picking === 'netcar') return buildCarPick();
   const player = DUO.players[picking];
   $('pickTitle').textContent = `${player.icon} ${player.name} oyuncu`;
@@ -920,10 +951,13 @@ function play(newMode, twoPlayers = false) {
 $('playCatch').onclick = () => play('catch');
 $('playRun').onclick = () => play('run');
 $('playMatch').onclick = () => play('match');
+$('playFly').onclick = () => play('fly');
+$('changeHero').onclick = () => { SOUNDS.fruit(); openPick('hero'); };
 $('playRace').onclick = () => { SOUNDS.fruit(); openPick('car'); };
 setupOnline();
+setupRewards();
 setupVoice();
-$('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openChoice() : picking === 'netcar' ? openPick('car') : openMenu());
+$('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openChoice() : picking === 'netcar' ? openPick('car') : openMenu())   // kahraman ve araba seçiminden menüye;
 $('msgButton').onclick = () => onMessageButton();
 $('msgMenu').onclick = openMenu;
 $('pause').onclick = pause;
@@ -1004,6 +1038,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
 resize();
 showSound();
 openMenu();
+if (giftReady()) setTimeout(() => { if (state === 'menu' && !$('menu').hidden) openGift(); }, 700);   // günün ilk açılışında hediye
 loadPhotos(() => {
   buildMenu();
   if (!$('pick').hidden) buildPick();

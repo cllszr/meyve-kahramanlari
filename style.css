@@ -53,23 +53,44 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 .hero small { display: block; font-size: 12px; font-weight: normal; }
 @media (min-width: 700px) and (min-height: 521px) { .heroes { grid-template-columns: repeat(4, minmax(110px, 160px)); } }
 
-/* Renkli menü: oyun düğmeleri her ekranda altta sabit kalır */
-#menu { padding-bottom: 0; background: linear-gradient(160deg, rgba(255, 240, 130, .85), rgba(255, 170, 210, .8) 50%, rgba(140, 215, 255, .85)); }
-#modes { position: sticky; bottom: 0; width: 100%; flex-wrap: nowrap; gap: 10px; padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); }
-#modes .big { flex: 1; max-width: 220px; padding: 8px 4px; font-size: clamp(18px, 4.6vw, 28px); border-radius: 24px; }
-#modes span { display: block; font-size: 1.3em; line-height: 1.2; }
+/* Renkli menü: büyük kahraman kartı, açıklamalı oyun kartları */
+#menu { background: linear-gradient(160deg, rgba(255, 240, 130, .85), rgba(255, 170, 210, .8) 50%, rgba(140, 215, 255, .85)); gap: 10px; }
+#menu h1 { font-size: clamp(28px, 7vw, 50px); }
+#status { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.pill { padding: 6px 14px; border-radius: 20px; background: #fff; color: #1b2a59; border: 3px solid #1b2a59; font-weight: bold; font-size: 17px; }
+#giftButton.ready { background: #ffd21f; animation: talk .7s ease-in-out infinite alternate; }
+#heroCard { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 8px; border-radius: 26px; background: rgba(255, 255, 255, .85); border: 4px solid #1b2a59; text-align: left; }
+#heroBig { width: 120px; height: 120px; }
+#heroCard div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+#heroName { font-size: clamp(20px, 5vw, 28px); }
+#heroPower { font-size: 15px; }
+#modes { display: grid; grid-template-columns: repeat(3, minmax(0, 190px)); gap: 10px; width: 100%; justify-content: center; }
+.mode { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: 22px; color: #fff; background: #d81f36; border: 4px solid #1b2a59; box-shadow: 0 5px 0 #1b2a59; }
+.mode:active { transform: translateY(4px); box-shadow: 0 1px 0 #1b2a59; }
+.mode span { font-size: 38px; line-height: 1.1; }
+.mode b { font-size: clamp(18px, 4.6vw, 26px); }
+.mode small { font-size: 13px; line-height: 1.15; }
+.mode i { position: absolute; top: -10px; right: -6px; padding: 2px 8px; border-radius: 10px; background: #ffd21f; color: #1b2a59; border: 2px solid #1b2a59; font-style: normal; font-weight: bold; font-size: 13px; transform: rotate(8deg); }
 #playRun { background: #7a2fd0; }
+#playFly { background: #0e8fb3; }
 #playMatch { background: #0b7a38; }
 #playDuo { background: #1d5fd6; }
 #playRace { background: #b84300; }
 @media (max-width: 520px) {
-  #modes { gap: 5px; }
-  #modes .big { padding: 8px 0; font-size: 16px; border-width: 3px; }
-  #modes span { font-size: 1.6em; }
+  #modes { grid-template-columns: repeat(2, 1fr); }
+  .mode span { font-size: 32px; }
+  #heroBig { width: 96px; height: 96px; }
+}
+@media (max-height: 520px) {
+  #menu h1 { font-size: 26px; }
+  #modes { grid-template-columns: repeat(6, minmax(0, 120px)); }
+  .mode small { display: none; }
+  .mode span { font-size: 28px; }
+  #heroBig { width: 76px; height: 76px; }
 }
 #pick { background: rgba(255, 255, 255, .85); }
 #levels { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-#levels button { padding: 8px 16px; border-radius: 20px; background: #fff; color: #1b2a59; border: 3px solid #1b2a59; font-weight: bold; font-size: 17px; }
+#levels button { padding: 6px 12px; border-radius: 20px; background: #fff; color: #1b2a59; border: 3px solid #1b2a59; font-weight: bold; font-size: 15px; }
 #levels button.selected { background: #1b2a59; color: #fff; }
 
 /* Engel atlama: basılı tutunca eğilir */
@@ -111,3 +132,18 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 #hear { width: 48px; height: 48px; border-radius: 50%; background: #fff; border: 3px solid #1b2a59; font-size: 22px; padding: 0; }
 #hear.on { background: #bfe6ff; animation: talk .4s ease-in-out infinite alternate; }
 @keyframes talk { to { transform: scale(1.1); } }
+
+/* Günlük hediye ve kısa bildirim */
+#gift { background: linear-gradient(160deg, rgba(255, 235, 150, .95), rgba(255, 190, 220, .95)); }
+#giftDays { display: grid; grid-template-columns: repeat(7, minmax(0, 76px)); gap: 6px; }
+#giftDays div { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 14px; background: #fff; border: 3px solid #b9c4e0; color: #1b2a59; }
+#giftDays b { font-size: 28px; }
+#giftDays small { font-size: 12px; font-weight: bold; }
+#giftDays .done { opacity: .45; }
+#giftDays .done b::after { content: '✓'; color: #0b7a38; }
+#giftDays .now { border-color: #e6263c; background: #fff3b8; transform: scale(1.1); }
+#giftDays .next { border-style: dashed; border-color: #1b2a59; }
+#giftHero { width: 180px; height: 180px; }
+#msgStars { color: #b07800; }
+#toast { position: fixed; z-index: 5; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 32px); padding: 12px 20px; border-radius: 20px; background: #1b2a59; color: #fff; font-weight: bold; font-size: 18px; text-align: center; }
+@media (max-width: 520px) { #giftDays { grid-template-columns: repeat(4, 70px); } }

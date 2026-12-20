@@ -301,6 +301,8 @@ function finishDuo() {
   });
   const hero = duoHero(n);
   setTimeout(() => heroVoice(hero), 1000);
+  $('msgStars').hidden = false;
+  $('msgStars').textContent = `⭐ +${addStars(REWARDS.duo)} yıldız! (Toplam ${save.stars})`;
   // Hızlı hızlı dokunan parmaklar yanlışlıkla düğmeye basmasın.
   const buttons = [$('msgButton'), $('msgMenu')];
   for (const button of buttons) button.disabled = true;

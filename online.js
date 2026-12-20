@@ -477,6 +477,7 @@ function showRaceResult(order) {
     button: '🔄 RÖVANŞ',
     hero: currentHero(),
     mood: 'cheer',
+    stars: addStars(REWARDS.duo),
     action: netRematch,
   });
 }
