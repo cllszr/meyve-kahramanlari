@@ -1,14 +1,16 @@
-// ---------- ONLİNE MAÇ: iki cihaz oda koduyla buluşur, sonra doğrudan birbirine bağlanır ----------
+// ---------- ONLİNE MAÇ: iki cihaz oda koduyla buluşur, sonra birbirine bağlanır ----------
 // Odayı kuran (host, mavi) maçı yönetir ve sahanın durumunu saniyede 30 kez gönderir.
 // Katılan (kırmızı) yalnızca nereye gittiğini ve zıpladığını gönderir, gelen durumu çizer.
 // Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası ve sayılar. Gelen her sayı sınırlanır.
-// Buluşturan servis: PeerJS (peerjs.min.js). İnternete yalnızca oda kurunca veya koda girince bağlanılır.
+// Buluşturan servis: PeerJS (peerjs.min.js). Doğrudan bağlanamazlarsa: aktarma.js. İnternete yalnızca oda kurunca veya koda girince bağlanılır.
 const ONLINE = {
-  version: 1,          // mesajların biçimi değişirse artır: eski ve yeni sürüm birbiriyle oynayamaz
+  version: 2,          // mesajların biçimi değişirse artır: eski ve yeni sürüm birbiriyle oynayamaz
   field: [960, 540],   // iki cihazın ortak sahası; her ekrana sığacak kadar büyütülür
   rate: 1 / 30,        // durum kaç saniyede bir gönderilir
+  relayRate: 1 / 15,   // yedek yolda daha seyrek gönderilir
+  relayAfter: 4,       // doğrudan bağlantı bu kadar saniyede kurulamazsa yedek yol da denenir
   quiet: 10,           // bu kadar saniye ses gelmezse bağlantı kopmuş sayılır
-  wait: 25,            // koda girince en çok kaç saniye beklenir
+  wait: 35,            // koda girince en çok kaç saniye beklenir
   icons: ['🍎', '🍌', '🍇', '🍓', '🚀', '⭐', '🌙', '🎈', '🐢', '🐱', '🐶', '🐟'],
   codeLength: 4,
 };
@@ -72,9 +74,10 @@ function loadPeer() {
 const roomId = (code) => `meyve-kahramanlari-${code.join('-')}`;
 const NO_INTERNET = 'Bağlanılamadı. İnterneti kontrol edip tekrar dene.';
 
+// net.peer: buluşturan servis, net.pipes: denenen yollar, net.pipe: maçın oynandığı yol
 function startNet(host) {
   closeNet();
-  net = { host, heroes: [heroToSend(), heroToSend()], playing: false, quiet: 0, sendIn: 0, events: [], foeTarget: 0, hopped: 0 };
+  net = { host, heroes: [heroToSend(), heroToSend()], playing: false, quiet: 0, sendIn: 0, events: [], foeTarget: 0, hopped: 0, pipes: [], pipe: null, tries: 0 };
   return net;
 }
 
@@ -84,26 +87,34 @@ async function makeRoom() {
   try { await loadPeer(); } catch { if (net === my) openChoice(NO_INTERNET); return; }
   if (net === my) openRoom(my, 3);
 }
+const ROOM_TEXT = 'Bu resimleri arkadaşına söyle. Arkadaşın bekleniyor... ⏳';
 function openRoom(my, tries) {
   const code = Array.from(crypto.getRandomValues(new Uint32Array(ONLINE.codeLength)), (n) => n % ONLINE.icons.length);
-  const peer = my.peer = new Peer(roomId(code), { debug: 0 });
+  const peer = my.peer = new Peer(roomId(code), PEER_OPTIONS);
   peer.on('open', () => {
-    if (net !== my || my.conn) return;
+    if (net !== my || my.ready) return;
+    my.ready = true;
     showCode(code);
-    showOnline('room', 'Bu resimleri arkadaşına söyle. Arkadaşın bekleniyor... ⏳');
+    showOnline('room', ROOM_TEXT);
   });
   peer.on('connection', (conn) => {
-    if (net !== my || my.conn) return conn.on('open', () => conn.close());   // odaya tek kişi girer
-    useConnection(my, conn);
+    if (net !== my || my.playing) return conn.on('open', () => conn.close());   // maça tek kişi girer
+    tryPipes(my, conn, conn.metadata?.key);   // arkadaşı yeniden denerse son deneme geçerlidir
   });
   peer.on('error', (error) => {
-    if (net !== my || my.playing) return;
+    if (net !== my || my.playing || my.ready) return;   // oda açıldıysa aşağıda yeniden bağlanılır
     if (error.type === 'unavailable-id' && tries > 1) { peer.destroy(); openRoom(my, tries - 1); }
-    else if (!my.conn) openChoice(NO_INTERNET);
+    else openChoice(NO_INTERNET);
   });
   // Servisle bağ koparsa oda görünmez olur: beklerken yeniden bağlan.
-  peer.on('disconnected', () => { if (net === my && !my.conn && !peer.destroyed) setTimeout(() => { if (net === my && !my.conn && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000); });
+  peer.on('disconnected', () => setTimeout(() => {
+    if (net === my && !my.playing && my.ready && !peer.destroyed && peer.disconnected) peer.reconnect();
+  }, 700));
 }
+// Kodu göndermek için başka uygulamaya geçince tablet bağlantıyı uyutur; dönünce oda tazelenir.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && net?.host && net.ready && !net.playing && !net.pipes.length && !net.peer.disconnected) net.peer.disconnect();
+});
 
 async function joinRoom(code) {
   const my = startNet(false);
@@ -112,33 +123,92 @@ async function joinRoom(code) {
   my.timer = setTimeout(() => { if (net === my && !my.playing) openCode('Odaya girilemedi. Kodu tekrar dene.'); }, ONLINE.wait * 1000);
   try { await loadPeer(); } catch { if (net === my) openCode(NO_INTERNET); return; }
   if (net !== my) return;
-  const peer = my.peer = new Peer({ debug: 0 });
-  peer.on('open', () => { if (net === my && !my.conn) useConnection(my, peer.connect(roomId(code), { reliable: true, serialization: 'json' })); });
+  knock(my, code);
+}
+/** Odanın kapısını çalar. Servis "oda yok" cevabını her zaman vermez; odadan 4 saniye ses gelmezse de yok sayılır. */
+function knock(my, code) {
+  const peer = my.peer = new Peer(PEER_OPTIONS);
+  const current = () => net === my && my.peer === peer && !my.playing;
+  peer.on('open', () => {
+    if (!current() || my.pipes.length) return;
+    const key = randomKey();
+    const conn = peer.connect(roomId(code), { reliable: true, serialization: 'json', metadata: { key } });
+    tryPipes(my, conn, key);
+    setTimeout(() => { if (current() && !my.pipe && !conn.peerConnection?.remoteDescription) noRoom(); }, 4000);
+  });
+  const noRoom = () => {
+    // Odayı kuran o an başka uygulamada olabilir: bir kez daha dene.
+    closePipes(my);
+    peer.destroy();
+    if (++my.tries < 2) setTimeout(() => { if (current()) knock(my, code); }, 1200);
+    else openCode('Bu kodla bir oda yok. Kodu kontrol et, oda ekranı da açık kalsın!');
+  };
   peer.on('error', (error) => {
-    if (net !== my || my.playing) return;
-    openCode(error.type === 'peer-unavailable' ? 'Bu kodla bir oda yok. Tekrar dene!' : NO_INTERNET);
+    if (!current()) return;
+    if (error.type === 'peer-unavailable') noRoom();
+    else if (!my.pipes.length) openCode(NO_INTERNET);
   });
 }
 
-function useConnection(my, conn) {
-  my.conn = conn;
-  my.quiet = 0;
-  conn.on('open', () => {
-    if (net !== my) return;
-    my.open = true;
-    if (!my.host) netSend({ t: 'hi', v: ONLINE.version, hero: my.heroes[1] });
+// ---------- Yollar ----------
+// Önce doğrudan bağlantı denenir. Birkaç saniyede kurulamazsa aktarma servisleri de denenir (aktarma.js).
+// Katılan, açılan her yoldan "hi" der. Odayı kuran ilk duyduğu yoldan maçı başlatır, diğerleri kapanır.
+const PEER_OPTIONS = { debug: 0, config: { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] } };
+
+function closePipes(my, except = null) {
+  clearTimeout(my.relayTimer);
+  clearInterval(my.hiTimer);
+  const old = my.pipes.filter((pipe) => pipe !== except);
+  my.pipes = except ? [except] : [];
+  for (const pipe of old) pipe.close();
+}
+
+function tryPipes(my, conn, key) {
+  closePipes(my);
+  const handlers = (pipe) => ({
+    open: () => {},
+    data: (data) => {
+      if (net !== my || !my.pipes.includes(pipe()) || !data || typeof data !== 'object') return;
+      if (!my.pipe) {
+        if (data.t !== (my.host ? 'hi' : 'start')) return;
+        my.pipe = pipe();
+        closePipes(my, my.pipe);
+      }
+      my.quiet = 0;
+      netReceive(data);
+    },
+    close: () => {
+      if (net !== my || !my.pipes.includes(pipe())) return;
+      if (pipe() === my.pipe) netLost();
+      else my.pipes = my.pipes.filter((other) => other !== pipe());
+    },
   });
-  conn.on('data', (data) => {
-    if (net !== my || !data || typeof data !== 'object') return;
-    my.quiet = 0;
-    netReceive(data);
-  });
-  conn.on('close', () => { if (net === my) netLost(); });
-  conn.on('error', () => { if (net === my) netLost(); });
+
+  const on = handlers(() => direct);
+  const direct = { isOpen: () => conn.open, waiting: () => conn.dataChannel?.bufferedAmount ?? 0, send: (data) => conn.send(data), close: () => conn.close() };
+  my.pipes.push(direct);
+  conn.on('data', on.data);
+  conn.on('close', on.close);
+  conn.on('error', on.close);
+
+  if (typeof key === 'string' && /^[0-9a-f]{32}$/.test(key)) my.relayTimer = setTimeout(() => {
+    if (net !== my || my.pipe) return;
+    if (!my.host) $('onlineText').textContent = 'Yedek yol deneniyor... ⏳';
+    for (const url of RELAYS) {
+      const relay = openRelay(url, key, my.host, handlers(() => relay));
+      my.pipes.push(relay);
+    }
+  }, ONLINE.relayAfter * 1000);
+
+  if (!my.host) my.hiTimer = setInterval(() => {
+    if (net !== my || my.pipe) return;
+    const pipe = my.pipes.find((one) => one.isOpen());   // sıra: doğrudan, birinci servis, ikinci servis
+    if (pipe) pipe.send({ t: 'hi', v: ONLINE.version, hero: my.heroes[1] });
+  }, 400);
 }
 
 function netSend(data) {
-  if (net?.open && net.conn.open) net.conn.send(data);
+  if (net?.pipe?.isOpen()) net.pipe.send(data);
 }
 
 function closeNet() {
@@ -147,7 +217,7 @@ function closeNet() {
   netSend({ t: 'bye' });
   net = null;
   clearTimeout(old.timer);
-  if (old.peer) setTimeout(() => old.peer.destroy(), old.open ? 300 : 0);   // "bye" yola çıksın
+  setTimeout(() => { closePipes(old); old.peer?.destroy(); }, old.pipe ? 300 : 0);   // "bye" yola çıksın
   if (old.playing) resize();   // kendi ekran boyuna dön
 }
 
@@ -160,9 +230,9 @@ function netLost(title = 'Bağlantı koptu 🔌') {
 
 // Maç dururken de karşı tarafa "buradayım" der ve sessizliği ölçer.
 setInterval(() => {
-  if (!net?.conn) return;
+  if (!net?.pipe) return;
   netSend({ t: 'ping' });
-  if (++net.quiet > (net.open ? ONLINE.quiet : ONLINE.wait)) netLost();
+  if (++net.quiet > ONLINE.quiet) netLost();
 }, 1000);
 
 // ---------- Maçın yönetimi ----------
@@ -172,6 +242,7 @@ function netStart(nextLevel) {   // yalnızca odayı kuran çağırır
 }
 function beginOnline(nextLevel) {
   clearTimeout(net.timer);
+  if (!net.playing && !net.peer.disconnected) net.peer.disconnect();   // oda artık görünmesin
   net.playing = true;
   net.events = [];
   mode = 'match';
@@ -229,13 +300,13 @@ function netTick(dt) {
   if (!net?.playing || state !== 'play') return;
   net.sendIn -= dt;
   if (net.sendIn > 0) return;
-  net.sendIn = ONLINE.rate;
+  net.sendIn = net.pipe.relay ? ONLINE.relayRate : ONLINE.rate;
   if (net.host) sendState();
   else netSend({ t: 'move', x: round(targetX) });
 }
 
 function sendState() {
-  if ((net.conn.dataChannel?.bufferedAmount ?? 0) > 20000) return;   // yavaş internette eski durumlar birikmesin
+  if (net.pipe.waiting() > 20000) return;   // yavaş internette eski durumlar birikmesin
   const player = (p, goal) => [p.x, goal, p.air, p.speed, ...PLAYER_TIMERS.map((timer) => p[timer])].map(round);
   netSend({
     t: 'state',
