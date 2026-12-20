@@ -5,7 +5,9 @@ const VOICE = {
   rate: 8000,     // saniyedeki örnek: telsiz kalitesi
   longest: 8,     // bir konuşma en çok kaç saniye
   shortest: 0.3,  // bundan kısa basışlar gönderilmez
-  piece: 12000,   // bir mesajdaki en çok harf
+  piece: 6000,    // bir mesajdaki en çok harf (4'ün katı: her parça tek başına çözülür)
+  gap: 80,        // parçalar arası milisaniye: yedek yol yığılınca parça düşürebilir
+  late: 1500,     // son parçadan bu kadar sonra eksik parça varsa yerine sessizlik konup çalınır
   idle: 20,       // bu kadar saniye konuşulmazsa mikrofon kapanır
 };
 let mic = null, micAsk = null, heard = { id: -1, parts: [] }, voiceOff = false, voiceCount = 0;
@@ -68,7 +70,7 @@ function stopTalk() {
   if (samples.length < audio.sampleRate * VOICE.shortest) return;
   const text = encodeVoice(samples, audio.sampleRate);
   const id = ++voiceCount, of = Math.ceil(text.length / VOICE.piece);
-  for (let n = 0; n < of; n++) netSend({ t: 'voice', id, n, of, data: text.slice(n * VOICE.piece, (n + 1) * VOICE.piece) });
+  for (let n = 0; n < of; n++) setTimeout(() => netSend({ t: 'voice', id, n, of, data: text.slice(n * VOICE.piece, (n + 1) * VOICE.piece) }), n * VOICE.gap);
   burst(W / 2, H * 0.3, '#3d8bff', '📨 Sesin gitti!');
 }
 function talkHint(text) {
@@ -111,18 +113,32 @@ function fromMuLaw(byte) {
 /** Arkadaşın sesi parça parça gelir; hepsi gelince çalınır. */
 function hearVoice(data) {
   const { id, n, of, data: text } = data;
-  if (!Number.isInteger(id) || !Number.isInteger(of) || of < 1 || of > 12 || !Number.isInteger(n) || n < 0 || n >= of) return;
+  if (!Number.isInteger(id) || !Number.isInteger(of) || of < 1 || of > 24 || !Number.isInteger(n) || n < 0 || n >= of) return;
   if (typeof text !== 'string' || text.length > VOICE.piece || !/^[A-Za-z0-9+/=]*$/.test(text)) return;
-  if (id !== heard.id) heard = { id, parts: [] };
+  if (id !== heard.id) {
+    if (heard.parts.length) finishVoice();   // yarım kalan önceki ses de çalınsın
+    heard = { id, of, parts: [] };
+  }
   heard.parts[n] = text;
-  if (heard.parts.filter((part) => part !== undefined).length < of) return;
-  const whole = heard.parts.join('');
-  heard = { id: -1, parts: [] };
-  if (!voiceOff && !save.muted) playVoice(whole);
+  clearTimeout(heard.timer);
+  if (heard.parts.filter((part) => part !== undefined).length < heard.of) heard.timer = setTimeout(finishVoice, VOICE.late);
+  else finishVoice();
 }
-function playVoice(text) {
-  let bytes;
-  try { bytes = Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0)); } catch { return; }
+function finishVoice() {
+  const { parts, of } = heard;
+  clearTimeout(heard.timer);
+  heard = { id: heard.id, parts: [] };
+  if (voiceOff || save.muted || !parts.length) return;
+  // Kaybolan parçanın yerine sessizlik (µ-law'da 0xff) konur.
+  const pieces = [];
+  for (let n = 0; n < of; n++) {
+    try { pieces.push(parts[n] === undefined ? new Uint8Array(VOICE.piece * 0.75).fill(0xff) : Uint8Array.from(atob(parts[n]), (letter) => letter.charCodeAt(0))); } catch { return; }
+  }
+  const bytes = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+  pieces.reduce((at, piece) => { bytes.set(piece, at); return at + piece.length; }, 0);
+  playVoice(bytes);
+}
+function playVoice(bytes) {
   if (bytes.length < 100 || bytes.length > VOICE.rate * (VOICE.longest + 1)) return;
   audio ??= new AudioContext();
   audio.resume();
