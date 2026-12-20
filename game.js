@@ -153,8 +153,8 @@ const keys = { left: false, right: false, a: false, d: false, up: false, down: f
 
 // Seçili kahramanın fotoğrafı silindiyse ilk kahramana dön.
 const currentHero = () => HEROES[save.hero] ?? HEROES[0];
-const has = (power) => currentHero().power === power;
-const difficulty = () => DIFFICULTIES[save.difficulty] ?? DIFFICULTIES[1];
+const has = (power) => !net?.playing && currentHero().power === power;
+const difficulty = () => DIFFICULTIES[net?.playing ? net.difficulty : save.difficulty] ?? DIFFICULTIES[1];
 const world = () => WORLDS[state === 'menu' ? 0 : (level - 1) % WORLDS.length];
 const maxHearts = () => difficulty().hearts + (has('heart') ? 1 : 0);
 const superTime = () => SETTINGS.superSeconds * (has('long') ? 1.6 : 1);
@@ -181,7 +181,7 @@ function resize() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const oldW = W, oldH = H;
   const wide = window.innerWidth, high = window.innerHeight;
-  [W, H] = net?.playing ? ONLINE.field : [wide, high];
+  [W, H] = net?.playing && mode === 'match' ? ONLINE.field : [wide, high];
   const scale = Math.min(wide / W, high / H);
   view = { scale, x: (wide - W * scale) / 2, y: (high - H * scale) / 2 };
   canvas.width = wide * ratio;
@@ -865,7 +865,7 @@ function openMenu() {
 /** İki kişilik maç: önce mavi (0), sonra kırmızı (1) oyuncu seçer, maç başlar. Yarışta ('car') araba seçilir. */
 let picking = 0;
 function buildPick() {
-  if (picking === 'car') return buildCarPick();
+  if (picking === 'car' || picking === 'netcar') return buildCarPick();
   const player = DUO.players[picking];
   $('pickTitle').textContent = `${player.icon} ${player.name} oyuncu`;
   $('pickTitle').style.color = player.color;
@@ -882,9 +882,10 @@ function buildPick() {
   }));
 }
 function buildCarPick() {
-  $('pickTitle').textContent = '🏎️ Arabanı seç!';
+  const online = picking === 'netcar';
+  $('pickTitle').textContent = online ? '🌍 Online yarış' : '🏎️ Arabanı seç!';
   $('pickTitle').style.color = '';
-  $('pickHint').textContent = `Sürücü: ${currentHero().name}. ${raceGoal()}`;
+  $('pickHint').textContent = online ? `Sürücü: ${currentHero().name}. Arabanı seç!` : `Sürücü: ${currentHero().name}. ${raceGoal()}`;
   $('pickHeroes').replaceChildren(...CARS.map((car, i) => {
     const button = document.createElement('button');
     button.className = `hero${car === raceCar() ? ' selected' : ''}`;
@@ -894,12 +895,13 @@ function buildCarPick() {
     drawCar(c, car, 80, 82, 88);
     drawHero(c, currentHero(), 80, 86, 70);
     button.append(picture, car.name);
-    button.onclick = () => { save.car = i; store(); play('race'); };
+    button.onclick = () => { save.car = i; store(); if (!online) return play('race'); $('pick').hidden = true; SOUNDS.fruit(); onlineGame = 'race'; openChoice(); };
     return button;
   }));
 }
 function openPick(n) {
   picking = n;
+  $('pickOnline').hidden = n !== 'car';
   buildPick();
   $('menu').hidden = true;
   $('pick').hidden = false;
@@ -919,7 +921,7 @@ $('playRun').onclick = () => play('run');
 $('playMatch').onclick = () => play('match');
 $('playRace').onclick = () => { SOUNDS.fruit(); openPick('car'); };
 setupOnline();
-$('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openChoice() : openMenu());
+$('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openChoice() : picking === 'netcar' ? openPick('car') : openMenu());
 $('msgButton').onclick = () => onMessageButton();
 $('msgMenu').onclick = openMenu;
 $('pause').onclick = pause;

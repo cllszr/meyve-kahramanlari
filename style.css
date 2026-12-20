@@ -101,3 +101,4 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
   #onlineKeys button { height: 52px; font-size: 30px; }
   #onlineKeys .erase { grid-column: span 6; height: 38px; font-size: 17px; }
 }
+#pickOnline { background: #1d5fd6; font-size: clamp(18px, 4.6vw, 26px); padding: 10px 26px; }

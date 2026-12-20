@@ -1,14 +1,15 @@
-// ---------- ONLİNE MAÇ: iki cihaz oda koduyla buluşur, sonra birbirine bağlanır ----------
+// ---------- ONLİNE MAÇ VE YARIŞ: iki cihaz oda koduyla buluşur, sonra birbirine bağlanır ----------
+// Yarışta herkes kendi arabasını sürer ve yerini gönderir (dosyanın sonuna yakın: ONLİNE YARIŞ). Maçta:
 // Odayı kuran (host, mavi) maçı yönetir ve sahanın durumunu saniyede 30 kez gönderir.
 // Katılan (kırmızı) yalnızca nereye gittiğini ve zıpladığını gönderir, gelen durumu çizer.
 // Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası ve sayılar. Gelen her sayı sınırlanır.
 // Buluşturan servis: PeerJS (peerjs.min.js). Doğrudan bağlanamazlarsa: aktarma.js. İnternete yalnızca oda kurunca veya koda girince bağlanılır.
 const ONLINE = {
-  version: 2,          // mesajların biçimi değişirse artır: eski ve yeni sürüm birbiriyle oynayamaz
+  version: 3,          // mesajların biçimi değişirse artır: eski ve yeni sürüm birbiriyle oynayamaz
   field: [960, 540],   // iki cihazın ortak sahası; her ekrana sığacak kadar büyütülür
   rate: 1 / 30,        // durum kaç saniyede bir gönderilir
-  relayRate: 1 / 15,   // yedek yolda daha seyrek gönderilir
-  relayAfter: 4,       // doğrudan bağlantı bu kadar saniyede kurulamazsa yedek yol da denenir
+  relayRate: 1 / 20,   // yedek yolda daha seyrek gönderilir
+  relayAfter: 2,       // doğrudan bağlantı bu kadar saniyede kurulamazsa yedek yol da denenir
   quiet: 10,           // bu kadar saniye ses gelmezse bağlantı kopmuş sayılır
   wait: 35,            // koda girince en çok kaç saniye beklenir
   icons: ['🍎', '🍌', '🍇', '🍓', '🚀', '⭐', '🌙', '🎈', '🐢', '🐱', '🐶', '🐟'],
@@ -23,15 +24,20 @@ const clampNumber = (value, low, high) => (Number.isFinite(value) ? Math.max(low
 const heroToSend = () => (save.hero < READY_COUNT ? save.hero : 0);
 const heroFromNet = (n) => (Number.isInteger(n) && n >= 0 && n < READY_COUNT ? n : 0);
 
+const carFromNet = (n) => (Number.isInteger(n) && CARS[n] ? n : 0);
+
 // ---------- Oda ekranı ----------
 let typed = [];
+let onlineGame = 'match';   // odayı kuranın seçtiği oyun: match | race. Koda giren, odanın oyununa katılır.
 function showOnline(step, text = '') {
+  const racing = onlineGame === 'race';
   $('menu').hidden = $('pick').hidden = true;
   $('online').hidden = false;
   $('onlineChoice').hidden = step !== 'choice';
   $('onlineCode').hidden = step !== 'room' && step !== 'code';
   $('onlineKeys').hidden = step !== 'code';
-  $('onlineTitle').textContent = { choice: '👫 İki kişilik maç', room: '🏠 Odan', code: '🔑 Oda kodu', busy: '🌍 Online maç' }[step];
+  $('onlineTitle').textContent = { choice: racing ? '🏎️ Online yarış' : '👫 İki kişilik maç', room: '🏠 Odan', code: '🔑 Oda kodu', busy: racing ? '🌍 Online yarış' : '🌍 Online maç' }[step];
+  $('sameTablet').hidden = racing;
   $('onlineText').textContent = text;
 }
 function showCode(code) {
@@ -41,7 +47,7 @@ function showCode(code) {
     return slot;
   }));
 }
-function openChoice(text = 'Online oynarken menüde seçtiğin kahraman sahaya çıkar. Telefonu yan çevirirsen saha büyür!') {
+function openChoice(text = onlineGame === 'race' ? 'Biriniz oda kursun, diğeri kodu girsin!' : 'Online oynarken menüde seçtiğin kahraman sahaya çıkar. Telefonu yan çevirirsen saha büyür!') {
   closeNet();
   showOnline('choice', text);
 }
@@ -77,7 +83,7 @@ const NO_INTERNET = 'Bağlanılamadı. İnterneti kontrol edip tekrar dene.';
 // net.peer: buluşturan servis, net.pipes: denenen yollar, net.pipe: maçın oynandığı yol
 function startNet(host) {
   closeNet();
-  net = { host, heroes: [heroToSend(), heroToSend()], playing: false, quiet: 0, sendIn: 0, events: [], foeTarget: 0, hopped: 0, pipes: [], pipe: null, tries: 0 };
+  net = { host, game: onlineGame, heroes: [heroToSend(), heroToSend()], cars: [save.car, save.car].map(carFromNet), difficulty: save.difficulty, seed: 0, gone: [], playing: false, quiet: 0, sendIn: 0, events: [], foeTarget: 0, hopped: 0, pipes: [], pipe: null, tries: 0 };
   return net;
 }
 
@@ -193,7 +199,7 @@ function tryPipes(my, conn, key) {
 
   if (typeof key === 'string' && /^[0-9a-f]{32}$/.test(key)) my.relayTimer = setTimeout(() => {
     if (net !== my || my.pipe) return;
-    if (!my.host) $('onlineText').textContent = 'Yedek yol deneniyor... ⏳';
+    if (!my.host) $('onlineText').textContent = 'Neredeyse tamam, bağlanıyor... ⏳';
     for (const url of RELAYS) {
       const relay = openRelay(url, key, my.host, handlers(() => relay));
       my.pipes.push(relay);
@@ -203,7 +209,7 @@ function tryPipes(my, conn, key) {
   if (!my.host) my.hiTimer = setInterval(() => {
     if (net !== my || my.pipe) return;
     const pipe = my.pipes.find((one) => one.isOpen());   // sıra: doğrudan, birinci servis, ikinci servis
-    if (pipe) pipe.send({ t: 'hi', v: ONLINE.version, hero: my.heroes[1] });
+    if (pipe) pipe.send({ t: 'hi', v: ONLINE.version, hero: my.heroes[1], car: my.cars[1] });
   }, 400);
 }
 
@@ -237,7 +243,8 @@ setInterval(() => {
 
 // ---------- Maçın yönetimi ----------
 function netStart(nextLevel) {   // yalnızca odayı kuran çağırır
-  netSend({ t: 'start', level: nextLevel, hero: net.heroes[0] });
+  net.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  netSend({ t: 'start', level: nextLevel, hero: net.heroes[0], game: net.game, cars: net.cars, difficulty: net.difficulty, seed: net.seed });
   beginOnline(nextLevel);
 }
 function beginOnline(nextLevel) {
@@ -245,15 +252,19 @@ function beginOnline(nextLevel) {
   if (!net.playing && !net.peer.disconnected) net.peer.disconnect();   // oda artık görünmesin
   net.playing = true;
   net.events = [];
-  mode = 'match';
-  duo = true;
+  net.gone = [];
+  mode = net.game;
+  duo = mode === 'match';
+  if (mode === 'race') time = 0;   // rüzgâr ve variller iki cihazda aynı olsun
   level = nextLevel;
   resize();
   SOUNDS.power();
   startLevel();
-  targetX = myPlayer().x;
+  if (duo) {
+    targetX = myPlayer().x;
+    net.foeTarget = me.x;
+  }
   if (document.hidden) pause();
-  net.foeTarget = me.x;
 }
 function netRematch() {
   if (net.host) return netStart(level + 1);
@@ -270,10 +281,16 @@ function netReceive(data) {
   if (net.host && data.t === 'hi' && !net.playing) {
     if (data.v !== ONLINE.version) return openChoice('Oyunun sürümleri farklı. İki cihazda da sayfayı yenileyin.');
     net.heroes[1] = heroFromNet(data.hero);
+    net.cars[1] = carFromNet(data.car);
+    if (net.cars[1] === net.cars[0]) net.cars[1] = (net.cars[0] + 1) % CARS.length;   // arabalar karışmasın
     netStart(1);
   }
   if (!net.host && data.t === 'start') {
     net.heroes[0] = heroFromNet(data.hero);
+    net.game = data.game === 'race' ? 'race' : 'match';
+    net.cars = [0, 1].map((n) => carFromNet(data.cars?.[n]));
+    net.difficulty = DIFFICULTIES[data.difficulty] ? data.difficulty : 1;
+    net.seed = clampNumber(data.seed, 0, 4294967295);
     beginOnline(Math.round(clampNumber(data.level, 1, 999)));
   }
   if (!net.playing) return;
@@ -282,6 +299,7 @@ function netReceive(data) {
     if (document.hidden) netSend({ t: 'pause' });   // ekranı kapalı olan henüz hazır değil
     else setState('play');
   }
+  if (mode === 'race') return receiveRace(data);
   if (net.host) {
     if (data.t === 'move') rival.targetX = clampNumber(data.x, 0, W);
     if (data.t === 'hop' && state === 'play' && kickoffIn <= 0) hop(rival);
@@ -301,7 +319,8 @@ function netTick(dt) {
   net.sendIn -= dt;
   if (net.sendIn > 0) return;
   net.sendIn = net.pipe.relay ? ONLINE.relayRate : ONLINE.rate;
-  if (net.host) sendState();
+  if (mode === 'race') sendCars();
+  else if (net.host) sendState();
   else netSend({ t: 'move', x: round(targetX) });
 }
 
@@ -386,9 +405,82 @@ function updateGuest(dt) {
   for (let i = 0; i < 3; i++) moveBall(dt / 3);
 }
 
+// ---------- ONLİNE YARIŞ ----------
+const CAR_PARTS = ['x', 'aim', 'pos', 'speed', 'side', 'spin', 'turbo'];
+function sendCars() {
+  if (net.pipe.waiting() > 20000) return;
+  const pack = (car) => CAR_PARTS.map((part) => round(car[part]));
+  netSend({ t: 'cars', car: pack(racer), bots: net.host ? racers.slice(2).map(pack) : [], gone: net.gone });
+  net.gone = [];
+}
+
+function receiveRace(data) {
+  const friend = friendCar();
+  if (data.t === 'cars' && state === 'play') {
+    readCar(friend, data.car);
+    if (!net.host && Array.isArray(data.bots)) racers.slice(2).forEach((car, i) => readCar(car, data.bots[i]));
+    // Arkadaşının çarptığı koniler ve aldığı turbolar burada da kaybolur.
+    if (Array.isArray(data.gone)) for (const thing of track) {
+      if (!data.gone.includes(thing.id) || thing.gone) continue;
+      thing.gone = true;
+      if (roadY(thing.pos) > 0 && roadY(thing.pos) < H) burst(roadX(thing.x), roadY(thing.pos), '#ff8a1f');
+    }
+  }
+  if (data.t === 'finish') friend.done = clampNumber(data.time, 0.01, 1e4);
+  if (net.host && data.t === 'again' && state === 'message') netStart(level + 1);
+  if (!net.host && data.t === 'result' && (state === 'play' || state === 'pause') && Array.isArray(data.order)) showRaceResult(data.order);
+}
+function readCar(car, raw) {
+  if (!Array.isArray(raw)) return;
+  const edge = RACE.road, [x, aim, pos, speed, side, spin, turbo] = raw;
+  const near = (now, next, far) => (Math.abs(next - now) > far ? next : now + (next - now) * 0.35);
+  car.x = near(car.x, clampNumber(x, -edge, edge), 2);
+  car.aim = clampNumber(aim, -edge, edge);
+  car.pos = near(car.pos, clampNumber(pos, 0, trackLength + 60), 5);
+  car.speed = clampNumber(speed, 0, 40);
+  car.side = clampNumber(side, -20, 20);
+  car.spin = clampNumber(spin, 0, 2);
+  car.turbo = clampNumber(turbo, 0, 5);
+}
+
+/** Herkes bitişi kendi saatiyle söyler; sıralamayı odayı kuran yapar. Geride kalan en çok 15 saniye beklenir. */
+function checkOnlineFinish() {
+  for (const car of racers) {
+    if (!ownCar(car) || car.done || car.pos < trackLength) continue;
+    car.done = raceTime;
+    if (car !== racer) continue;
+    netSend({ t: 'finish', time: round(raceTime) });
+    SOUNDS.win();
+    cheer(null, 3);
+  }
+  if (!net.host) return;
+  const times = racers.slice(0, 2).map((car) => car.done).filter(Boolean);
+  if (times.length < 2 && !(times.length && raceTime > times[0] + 15)) return;
+  const score = (car) => car.done || 1e6 - car.pos;
+  const order = racers.map((_, i) => i).sort((a, b) => score(racers[a]) - score(racers[b]));
+  netSend({ t: 'result', order });
+  showRaceResult(order);
+}
+/** Rekor ve açılan kahramanlar değişmez; rövanş sıradaki bölümde oynanır. */
+function showRaceResult(order) {
+  const mine = order.indexOf(net.host ? 0 : 1) + 1, theirs = order.indexOf(net.host ? 1 : 0) + 1;
+  if (!mine || !theirs) return;
+  const won = mine < theirs;
+  for (let i = 0; i < 12; i++) burst(Math.random() * W, Math.random() * H * 0.6, PARTY[i % PARTY.length]);
+  showMessage({
+    title: won ? 'Kazandın! 🏆' : 'Harika yarıştı! 💪',
+    text: `Sen ${mine}., arkadaşın ${theirs}. oldu!`,
+    button: '🔄 RÖVANŞ',
+    hero: currentHero(),
+    mood: 'cheer',
+    action: netRematch,
+  });
+}
+
 // ---------- Düğmeler (game.js açılırken çağırır) ----------
 function setupOnline() {
-  $('playDuo').onclick = () => { SOUNDS.fruit(); openChoice(); };
+  $('playDuo').onclick = () => { SOUNDS.fruit(); onlineGame = 'match'; openChoice(); };
+  $('pickOnline').onclick = () => { SOUNDS.fruit(); openPick('netcar'); };
   $('sameTablet').onclick = () => { SOUNDS.fruit(); $('online').hidden = true; openPick(0); };
   $('makeRoom').onclick = () => { SOUNDS.power(); makeRoom(); };
   $('enterCode').onclick = () => { SOUNDS.fruit(); openCode(); };

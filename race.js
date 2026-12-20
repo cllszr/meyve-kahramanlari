@@ -37,22 +37,47 @@ const roadX = (x) => W / 2 + x * lane();
 const roadY = (pos) => H * 0.76 - (pos - racer.pos) * lane();
 const raceCar = () => CARS[save.car] ?? CARS[0];
 const raceSpeed = () => difficulty().race + Math.min(RACE.maxStep, (level - 1) * RACE.speedStep);
-const raceGoal = () => ['', 'Birinci ol! 🏆', "İlk 2'ye gir!", "İlk 3'e gir!"][difficulty().place];
+const raceGoal = () => net ? 'Arkadaşını geç! 🏁' : ['', 'Birinci ol! 🏆', "İlk 2'ye gir!", "İlk 3'e gir!"][difficulty().place];
 const racePlace = () => 1 + racers.filter((car) => car !== racer && car.pos > racer.pos).length;
 
+// Online yarış: racers[0] odayı kuran, racers[1] arkadaşı, kalanlar kötüler. Herkes kendi arabasını kendi
+// cihazında sürer, kötüleri odayı kuran yönetir. İki cihaz da yolu aynı sayıdan (net.seed) kurar, yol aynı olur.
+const ownCar = (car) => !net || car === racer || (net.host && car.bot);
+const friendCar = () => (net ? racers[net.host ? 1 : 0] : null);
+let raceTime = 0, trackRandom = Math.random;
+/** Aynı sayıdan her cihazda aynı "rastgele" diziyi üretir. */
+function seededRandom(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function startRace() {
-  const colors = CARS.filter((car) => car !== raceCar());
-  racers = [-2.1, -0.7, 0.7].map((x, i) => ({
-    x, aim: x, pos: 0, speed: 0, side: 0, spin: 0, turbo: 0, safe: 0, shield: 0, n: i,
+  const taken = net ? net.cars.map((n) => CARS[n]) : [raceCar()];
+  const colors = CARS.filter((car) => !taken.includes(car));
+  const makeCar = (x, more) => ({ x, aim: x, pos: 0, speed: 0, side: 0, spin: 0, turbo: 0, safe: 0, shield: 0, done: 0, ...more });
+  const villains = (net ? [-0.7, 0.7] : [-2.1, -0.7, 0.7]).map((x, i) => makeCar(x, {
+    bot: true, n: net ? i + 2 : i,
     look: VILLAIN_LOOKS[(level - 1 + i) % VILLAIN_LOOKS.length],
     car: colors[(level + i * 3) % colors.length],
     skill: difficulty().rival + Math.min(0.04, (level - 1) * 0.004) - i * 0.03,
   }));
-  racer = { x: 2.1, aim: 2.1, pos: 0, speed: 0, side: 0, spin: 0, turbo: 0, safe: 0, shield: has('heart') ? 2 : 0, car: raceCar() };
-  racers.push(racer);
+  if (net) {
+    racers = [makeCar(-2.1, { car: taken[0] }), makeCar(2.1, { car: taken[1] }), ...villains];
+    racer = racers[net.host ? 0 : 1];
+    friendCar().hero = HEROES[net.heroes[net.host ? 1 : 0]];   // bağlantı kopsa da çizilebilsin
+  } else {
+    racer = makeCar(2.1, { shield: has('heart') ? 2 : 0, car: raceCar() });
+    racers = [...villains, racer];
+  }
+  trackRandom = net ? seededRandom(net.seed) : Math.random;
   targetX = roadX(racer.x);
   trackLength = raceSpeed() * RACE.seconds;
   countdown = 3;
+  raceTime = 0;
   place = 1;
   raceFruits = 0;
   buildTrack();
@@ -62,26 +87,26 @@ function startRace() {
 function buildTrack() {
   track = [];
   const kinds = Object.keys(ROAD_THINGS).filter((kind) => ROAD_THINGS[kind].from <= threat());
-  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const pick = (list) => list[Math.floor(trackRandom() * list.length)];
   const add = (kind, x, pos, more) => track.push({
-    ...ROAD_THINGS[kind], ...more, kind, x, home: x, pos, phase: Math.random() * 6,
-    unseen: racers.map(() => Math.random() < difficulty().blind),   // bazı rakipler bu engeli fark etmez
+    ...ROAD_THINGS[kind], ...more, id: track.length, kind, x, home: x, pos, phase: trackRandom() * 6,
+    unseen: racers.map(() => trackRandom() < difficulty().blind),   // bazı rakipler bu engeli fark etmez
   });
   const gap = (Math.max(4.2, 6 - level * 0.15) / Math.sqrt(difficulty().crowd)) * (raceSpeed() / 7);
   const padChance = (has('bolt') ? 0.2 : 0.1) * (twist() === 'roket' ? 2.5 : 1);
   for (let pos = 14; pos < trackLength - 6; pos += gap) {
     let kind = pick(kinds);
-    if (twist() === 'yagmur' && Math.random() < 0.3) kind = 'yag';
+    if (twist() === 'yagmur' && trackRandom() < 0.3) kind = 'yag';
     const { half, moves = 0 } = ROAD_THINGS[kind];
-    if (half < 1 && !moves && Math.random() < Math.min(0.6, 0.1 + threat() * 0.06)) {   // iki engel, arası boş
-      add(kind, -1.1 - Math.random() * 1.2, pos);
-      add(pick(['koni', 'lastik']), 1.1 + Math.random() * 1.2, pos);
-    } else add(kind, (Math.random() - 0.5) * 2 * (RACE.road - half - moves), pos);
-    const x = (Math.random() - 0.5) * 4.2, middle = pos + gap / 2;
-    if (Math.random() < padChance) add('turbo', x, middle, { half: 0.5 });
-    else if (Math.random() < 0.65) {
+    if (half < 1 && !moves && trackRandom() < Math.min(0.6, 0.1 + threat() * 0.06)) {   // iki engel, arası boş
+      add(kind, -1.1 - trackRandom() * 1.2, pos);
+      add(pick(['koni', 'lastik']), 1.1 + trackRandom() * 1.2, pos);
+    } else add(kind, (trackRandom() - 0.5) * 2 * (RACE.road - half - moves), pos);
+    const x = (trackRandom() - 0.5) * 4.2, middle = pos + gap / 2;
+    if (trackRandom() < padChance) add('turbo', x, middle, { half: 0.5 });
+    else if (trackRandom() < 0.65) {
       for (const step of [-0.5, 0.5]) {
-        add('meyve', x, middle + step, { half: 0.45, look: pick(FRUITS), worth: 1, ...(twist() === 'altin' && Math.random() < 0.25 ? GOLD : {}) });
+        add('meyve', x, middle + step, { half: 0.45, look: pick(FRUITS), worth: 1, ...(twist() === 'altin' && trackRandom() < 0.25 ? GOLD : {}) });
       }
     }
   }
@@ -97,6 +122,7 @@ function giveTurbo(car) {
 
 function touchThing(car, thing) {
   const mine = car === racer, x = roadX(thing.x), y = roadY(thing.pos);
+  if (net && thing.kind !== 'meyve' && !thing.stays) net.gone.push(thing.id);   // meyveler herkese ayrıdır
   if (thing.kind === 'meyve') {
     if (!mine) return;   // meyveler yalnızca senin
     thing.gone = true;
@@ -155,11 +181,12 @@ function moveCar(car, dt) {
   let top = raceSpeed();
   if (car !== racer) {
     // Çok öne geçen rakip biraz bekler, çok geride kalan hızlanır; yarış hep çekişmeli olur.
-    const lead = car.pos - racer.pos;
+    const lead = car.pos - Math.max(racer.pos, friendCar()?.pos ?? 0);
     top *= car.skill * (has('slow') ? 0.96 : 1) * (lead > 9 ? 0.92 : lead < -9 ? 1.05 : 1);
     steerRival(car);
   }
   if (car.turbo > 0) top *= RACE.turboSpeed;
+  if (car.done) top = 0;   // online yarışta bitiren araba çizginin ötesinde durur
   car.speed += (top - car.speed) * Math.min(1, dt * (car.turbo > 0 ? 4 : 1.5));
   car.pos += car.speed * dt;
   // Direksiyon: kayarken tutmaz, yağmurda geç tepki verir.
@@ -171,6 +198,14 @@ function moveCar(car, dt) {
   car.x = Math.max(-edge, Math.min(edge, car.x + car.side * dt));
 }
 
+/** Arkadaşının arabası ve (katılan cihazda) kötüler: haber gelene kadar son hızlarıyla ilerler. */
+function driftCar(car, dt) {
+  for (const timer of ['spin', 'turbo']) car[timer] = Math.max(0, car[timer] - dt);
+  const edge = RACE.road - 0.45;
+  car.pos += car.speed * dt;
+  car.x = Math.max(-edge, Math.min(edge, car.x + car.side * dt));
+}
+
 /** Arabalar birbirinin içinden geçmez: yan yana itişir, arkadan çarpan biraz yavaşlar. */
 function bumpCars() {
   for (let i = 0; i < racers.length; i++) for (let j = i + 1; j < racers.length; j++) {
@@ -178,11 +213,11 @@ function bumpCars() {
     const dx = b.x - a.x, dy = b.pos - a.pos;
     if (Math.abs(dx) >= 0.92 || Math.abs(dy) >= 1.6) continue;
     const push = (0.92 - Math.abs(dx)) * 0.15 * (dx < 0 ? -1 : 1);
-    a.x -= push;
-    b.x += push;
+    if (ownCar(a)) a.x -= push;   // online yarışta herkes yalnızca kendi arabasını oynatır
+    if (ownCar(b)) b.x += push;
     if (Math.abs(dy) < 1.1) continue;
     const [back, front] = dy > 0 ? [a, b] : [b, a];
-    if (back.speed > front.speed) back.speed = Math.max(front.speed * 0.95, back.speed * 0.9);
+    if (ownCar(back) && back.speed > front.speed) back.speed = Math.max(front.speed * 0.95, back.speed * 0.9);
   }
 }
 
@@ -203,19 +238,22 @@ function updateRace(dt) {
     } else if (Math.ceil(countdown) !== before) SOUNDS.jump();
     return;
   }
-  for (const car of racers) moveCar(car, dt);
+  raceTime += dt;
+  for (const car of racers) (ownCar(car) ? moveCar : driftCar)(car, dt);
   bumpCars();
   for (const thing of track) {
     if (thing.moves) thing.x = thing.home + Math.sin(time * 1.6 + thing.phase) * thing.moves;
     for (const car of racers) {
       if (thing.gone) break;
+      if (!ownCar(car)) continue;
       const reach = thing.half + 0.4 + (thing.kind === 'meyve' && car === racer && has('wide') ? 0.6 : 0);
       if (Math.abs(thing.pos - car.pos) < 1 && Math.abs(thing.x - car.x) < reach) touchThing(car, thing);
     }
   }
   track = track.filter((thing) => !thing.gone && thing.pos > racer.pos - 25);
-  place = racePlace();
+  if (!racer.done) place = racePlace();
   updateHud();
+  if (net) return checkOnlineFinish();
   if (racer.pos < trackLength) return;
   if (place <= difficulty().place) winLevel();
   else loseLevel();
@@ -341,6 +379,17 @@ function drawThing(thing) {
   ctx.restore();
 }
 
+/** Arkadaşın ekranda değilse yolun kenarında resmi ve yönü görünür. */
+function drawFriendSign() {
+  const friend = friendCar(), u = lane(), y = roadY(friend.pos);
+  if (racer.done && !friend.done) drawText('🏁 Bitirdin! Arkadaşın geliyor...', W / 2, H * 0.3, Math.min(u * 0.5, W * 0.055), '#ffd21f');
+  if (y > -u && y < H + u) return;
+  const ahead = y < 0, size = Math.min(54, u), sy = ahead ? 70 + size : H - size * 0.9;
+  shape(ctx, 'rgba(255,255,255,.9)', (p) => { p.arc(roadX(friend.x), sy, size * 0.62, 0, 7); });
+  drawHero(ctx, friend.hero, roadX(friend.x), sy, size * 0.85, time);
+  drawEmoji(ahead ? '🔼' : '🔽', roadX(friend.x) + size * 0.8, sy, size * 0.45);
+}
+
 function drawRace() {
   const u = lane();
   track.forEach(drawThing);
@@ -353,7 +402,11 @@ function drawRace() {
       ctx.beginPath(); ctx.ellipse(x, y, u * 0.75, u * 1.05, 0, 0, 7); ctx.stroke();
     }
     drawCar(ctx, car.car, x, y, u, car.spin > 0 ? (car.spin / 0.9) * Math.PI * 2 : car.side * 0.05, car.turbo > 0, time);
-    if (mine) drawHero(ctx, currentHero(), x, y + u * 0.05, u * 0.8, time, heroMood(car.spin > 0));
+    if (car.hero) {
+      drawHero(ctx, car.hero, x, y + u * 0.05, u * 0.8, time, car.spin > 0 ? 'ouch' : 'happy');
+      const top = y - u * (1.05 + Math.sin(time * 5) * 0.05);
+      shape(ctx, '#ffd21f', (p) => { p.moveTo(x - u * 0.16, top - u * 0.2); p.lineTo(x + u * 0.16, top - u * 0.2); p.lineTo(x, top); p.closePath(); });
+    } else if (mine) drawHero(ctx, currentHero(), x, y + u * 0.05, u * 0.8, time, heroMood(car.spin > 0));
     else drawVillain(ctx, car.look, x, y + u * 0.05, u * 0.72, time + car.n);
   }
   if (twist() === 'karanlik') {
@@ -372,6 +425,7 @@ function drawRace() {
     for (let i = 0; i < 60; i++) { const x = (i * 137.5) % W, y = ((i * 71.3 + time * 900) % (H + 40)) - 20; ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 18); }
     ctx.stroke();
   }
+  if (net) drawFriendSign();
   if (countdown > 0) {
     drawText(raceGoal(), W / 2, H * 0.24, Math.min(u * 0.7, W * 0.09), '#ffd21f');
     drawText(Math.ceil(countdown), W / 2, H * 0.56, u * 1.6, '#fff');
