@@ -173,23 +173,29 @@ const runnerX = () => Math.max(heroSize * 0.8, W * 0.2, H > W ? 0 : 115 + heroSi
 const ducking = () => mode === 'run' && (duckFinger !== null || keys.down);
 const heroHeight = () => (ducking() ? 0.5 : 0.9);   // çarpışmada kahramanın boyu
 
+// Online maçta iki cihaz aynı boyda bir sahada oynar; view o sahayı ekrana sığdırır.
+let view = { scale: 1, x: 0, y: 0 };
+const fieldX = (screenX) => (screenX - view.x) / view.scale;
+
 function resize() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const oldW = W, oldH = H;
-  W = window.innerWidth;
-  H = window.innerHeight;
-  canvas.width = W * ratio;
-  canvas.height = H * ratio;
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const wide = window.innerWidth, high = window.innerHeight;
+  [W, H] = net?.playing ? ONLINE.field : [wide, high];
+  const scale = Math.min(wide / W, high / H);
+  view = { scale, x: (wide - W * scale) / 2, y: (high - H * scale) / 2 };
+  canvas.width = wide * ratio;
+  canvas.height = high * ratio;
+  ctx.setTransform(ratio * scale, 0, 0, ratio * scale, view.x * ratio, view.y * ratio);
   heroSize = Math.max(80, Math.min(150, Math.min(W, H) * 0.24));
-  const scale = oldW ? W / oldW : 1;
-  heroX = oldW ? heroX * scale : W / 2;
-  targetX = oldW ? targetX * scale : W / 2;
-  for (const item of items) item.x *= scale;
+  const change = oldW ? W / oldW : 1;
+  heroX = oldW ? heroX * change : W / 2;
+  targetX = oldW ? targetX * change : W / 2;
+  for (const item of items) item.x *= change;
   // Maç sırasında tablet dönerse oyuncular ve top sahada kalsın.
   if (mode === 'match' && ball) {
-    for (const thing of [me, rival, ball, ...boxes]) thing.x *= scale;
-    rival.targetX *= scale;
+    for (const thing of [me, rival, ball, ...boxes]) thing.x *= change;
+    rival.targetX *= change;
     ball.y *= H / oldH;
   }
 }
@@ -224,7 +230,7 @@ function startLevel() {
 function setState(next) {
   state = next;
   $('menu').hidden = next !== 'menu';
-  $('pick').hidden = true;
+  $('pick').hidden = $('online').hidden = true;
   $('message').hidden = next !== 'message' && next !== 'pause';
   $('hud').hidden = next !== 'play';
   $('duck').hidden = next !== 'play' || mode !== 'run';
@@ -355,8 +361,14 @@ function update(dt) {
 }
 
 // ---------- ENGEL ATLAMA ----------
-function jump(player = me) {
-  if (state === 'play' && mode === 'match' && kickoffIn <= 0 && hop(player)) SOUNDS.jump();
+function jump(player = myPlayer()) {
+  if (state === 'play' && mode === 'match' && kickoffIn <= 0 && hop(player)) {
+    SOUNDS.jump();
+    if (net && !net.host) {   // zıpladığını odayı kurana bildir
+      net.hopped = 0.4;
+      netSend({ t: 'hop' });
+    }
+  }
   if (state !== 'play' || mode !== 'run' || jumpsLeft === 0 || ducking()) return;
   airSpeed = (4 * SETTINGS.jumpHeight * heroSize) / jumpSeconds() * (jumpsLeft === 2 ? 1 : 0.8);
   jumpsLeft--;
@@ -577,14 +589,16 @@ function loseLevel() {
   });
 }
 
-function pause() {
+/** fromNet: online maçta karşı taraf durdurdu. */
+function pause(fromNet = false) {
   if (state !== 'play') return;
+  if (net && fromNet !== true) netSend({ t: 'pause' });
   showMessage({
     title: 'Mola ⏸',
     text: mode === 'match' && duo ? 'Kahramanlar sizi bekliyor!' : 'Kahramanın seni bekliyor!',
     button: '▶ DEVAM',
-    hero: mode === 'match' && duo ? duoHero(0) : currentHero(),
-    action: () => setState('play'),
+    hero: mode === 'match' && duo && !net ? duoHero(0) : currentHero(),
+    action: () => (net ? netResume() : setState('play')),
     next: 'pause',
   });
 }
@@ -597,7 +611,7 @@ function drawBackground() {
   sky.addColorStop(0, place.sky[0]);
   sky.addColorStop(1, place.sky[1]);
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(-W, -H * 3, W * 3, H * 7);   // online sahanın çevresinde kalan yerler de boyanır
   if (place.night) {
     ctx.fillStyle = '#fff';
     for (let i = 0; i < 40; i++) {
@@ -636,9 +650,9 @@ function drawBackground() {
     for (let row = 0; row < 3; row++) for (let col = 0; col < 2; col++) ctx.fillRect((i + 0.2 + col * 0.35) * wide, ground - h + 14 + row * 24, wide * 0.16, 11);
   }
   ctx.fillStyle = place.grass;
-  ctx.fillRect(0, ground, W, H);
+  ctx.fillRect(-W, ground, W * 3, H * 4);
   ctx.fillStyle = place.edge;
-  ctx.fillRect(0, ground, W, 7);
+  ctx.fillRect(-W, ground, W * 3, 7);
   if (mode === 'run' && state !== 'menu') {
     // Kayan çimen çizgileri koşma hissi verir.
     const gap = heroSize * 0.8;
@@ -843,6 +857,7 @@ function buildMenu() {
 }
 
 function openMenu() {
+  closeNet();
   buildMenu();
   setState('menu');
 }
@@ -903,8 +918,8 @@ $('playCatch').onclick = () => play('catch');
 $('playRun').onclick = () => play('run');
 $('playMatch').onclick = () => play('match');
 $('playRace').onclick = () => { SOUNDS.fruit(); openPick('car'); };
-$('playDuo').onclick = () => { SOUNDS.fruit(); openPick(0); };
-$('pickBack').onclick = () => (picking === 1 ? openPick(0) : openMenu());
+setupOnline();
+$('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openChoice() : openMenu());
 $('msgButton').onclick = () => onMessageButton();
 $('msgMenu').onclick = openMenu;
 $('pause').onclick = pause;
@@ -916,17 +931,17 @@ $('sound').onclick = () => { save.muted = !save.muted; store(); showSound(); SOU
 // İki kişilikte her parmak, ilk dokunduğu yarının oyuncusunu yönetir.
 // Klavyede mavi: A, D ve W; kırmızı: sol, sağ ve yukarı ok.
 const fingers = new Map();   // pointerId -> 0 (mavi, sol) | 1 (kırmızı, sağ)
-const twoPlay = () => mode === 'match' && duo;
+const twoPlay = () => mode === 'match' && duo && !net;   // aynı tablette iki kişi
 const follow = (event) => {
   if (state !== 'play') return;
-  if (twoPlay() && fingers.get(event.pointerId) === 1) rival.targetX = event.clientX;
-  else if (!twoPlay() || fingers.has(event.pointerId)) targetX = event.clientX;
+  if (twoPlay() && fingers.get(event.pointerId) === 1) rival.targetX = fieldX(event.clientX);
+  else if (!twoPlay() || fingers.has(event.pointerId)) targetX = fieldX(event.clientX);
 };
 canvas.addEventListener('pointerdown', (event) => {
   if (state === 'play' && twoPlay()) fingers.set(event.pointerId, event.clientX < W / 2 ? 0 : 1);
   if (state === 'play' && mode === 'run') flyFinger = event.pointerId;
   follow(event);
-  jump(twoPlay() && fingers.get(event.pointerId) === 1 ? rival : me);
+  jump(twoPlay() && fingers.get(event.pointerId) === 1 ? rival : myPlayer());
 });
 canvas.addEventListener('pointermove', follow);
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, (event) => {
@@ -941,13 +956,13 @@ window.addEventListener('keydown', (event) => {
   if (event.key === ' ' || event.key === 'ArrowUp') keys.up = true;
   if (event.code === 'KeyA') keys.a = true;
   if (event.code === 'KeyD') keys.d = true;
-  if (event.code === 'KeyW' && twoPlay() && !event.repeat) jump(me);
+  if (event.code === 'KeyW' && mode === 'match' && duo && !event.repeat) jump(myPlayer());
   if (event.key === 'ArrowLeft') keys.left = true;
   if (event.key === 'ArrowRight') keys.right = true;
   if (event.key === 'Escape') pause();
   if ((event.key === ' ' || event.key === 'ArrowUp') && state === 'play') {
     event.preventDefault();
-    if (!event.repeat) jump(twoPlay() && event.key === 'ArrowUp' ? rival : me);
+    if (!event.repeat) jump(twoPlay() && event.key === 'ArrowUp' ? rival : myPlayer());
   }
 });
 window.addEventListener('keyup', (event) => {
@@ -972,6 +987,7 @@ function frame(now) {
   last = now;
   if (state === 'play') update(dt);
   else if (state === 'menu') time += dt;
+  netTick(dt);
   if (state !== 'pause') updateSparks(dt);
   animateLive(dt);
   draw();

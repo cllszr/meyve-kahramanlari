@@ -1,0 +1,337 @@
+// ---------- ONLİNE MAÇ: iki cihaz oda koduyla buluşur, sonra doğrudan birbirine bağlanır ----------
+// Odayı kuran (host, mavi) maçı yönetir ve sahanın durumunu saniyede 30 kez gönderir.
+// Katılan (kırmızı) yalnızca nereye gittiğini ve zıpladığını gönderir, gelen durumu çizer.
+// Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası ve sayılar. Gelen her sayı sınırlanır.
+// Buluşturan servis: PeerJS (peerjs.min.js). İnternete yalnızca oda kurunca veya koda girince bağlanılır.
+const ONLINE = {
+  version: 1,          // mesajların biçimi değişirse artır: eski ve yeni sürüm birbiriyle oynayamaz
+  field: [960, 540],   // iki cihazın ortak sahası; her ekrana sığacak kadar büyütülür
+  rate: 1 / 30,        // durum kaç saniyede bir gönderilir
+  quiet: 10,           // bu kadar saniye ses gelmezse bağlantı kopmuş sayılır
+  wait: 25,            // koda girince en çok kaç saniye beklenir
+  icons: ['🍎', '🍌', '🍇', '🍓', '🚀', '⭐', '🌙', '🎈', '🐢', '🐱', '🐶', '🐟'],
+  codeLength: 4,
+};
+
+// Bağlantı yokken null. host: odayı kuran mı, heroes: mavi ve kırmızının kahraman numarası, playing: maç başladı mı
+let net = null;
+const myPlayer = () => (net && !net.host ? rival : me);
+const clampNumber = (value, low, high) => (Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : low);
+// Fotoğrafla eklenen kahramanlar karşı cihazda yoktur; orada ilk kahraman görünür.
+const heroToSend = () => (save.hero < READY_COUNT ? save.hero : 0);
+const heroFromNet = (n) => (Number.isInteger(n) && n >= 0 && n < READY_COUNT ? n : 0);
+
+// ---------- Oda ekranı ----------
+let typed = [];
+function showOnline(step, text = '') {
+  $('menu').hidden = $('pick').hidden = true;
+  $('online').hidden = false;
+  $('onlineChoice').hidden = step !== 'choice';
+  $('onlineCode').hidden = step !== 'room' && step !== 'code';
+  $('onlineKeys').hidden = step !== 'code';
+  $('onlineTitle').textContent = { choice: '👫 İki kişilik maç', room: '🏠 Odan', code: '🔑 Oda kodu', busy: '🌍 Online maç' }[step];
+  $('onlineText').textContent = text;
+}
+function showCode(code) {
+  $('onlineCode').replaceChildren(...Array.from({ length: ONLINE.codeLength }, (_, i) => {
+    const slot = document.createElement('span');
+    slot.textContent = ONLINE.icons[code[i]] ?? '';
+    return slot;
+  }));
+}
+function openChoice(text = 'Online oynarken menüde seçtiğin kahraman sahaya çıkar. Telefonu yan çevirirsen saha büyür!') {
+  closeNet();
+  showOnline('choice', text);
+}
+function openCode(text = 'Arkadaşının ekranındaki resimlere sırayla dokun!') {
+  closeNet();
+  typed = [];
+  showCode(typed);
+  showOnline('code', text);
+}
+function typeIcon(n) {
+  if (typed.length >= ONLINE.codeLength) return;
+  SOUNDS.fruit();
+  typed.push(n);
+  showCode(typed);
+  if (typed.length === ONLINE.codeLength) joinRoom(typed);
+}
+
+// ---------- Bağlanma ----------
+let peerScript;
+function loadPeer() {
+  peerScript ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'peerjs.min.js';
+    script.onload = resolve;
+    script.onerror = () => { peerScript = null; script.remove(); reject(); };
+    document.head.append(script);
+  });
+  return peerScript;
+}
+const roomId = (code) => `meyve-kahramanlari-${code.join('-')}`;
+const NO_INTERNET = 'Bağlanılamadı. İnterneti kontrol edip tekrar dene.';
+
+function startNet(host) {
+  closeNet();
+  net = { host, heroes: [heroToSend(), heroToSend()], playing: false, quiet: 0, sendIn: 0, events: [], foeTarget: 0, hopped: 0 };
+  return net;
+}
+
+async function makeRoom() {
+  const my = startNet(true);
+  showOnline('busy', 'Oda kuruluyor...');
+  try { await loadPeer(); } catch { if (net === my) openChoice(NO_INTERNET); return; }
+  if (net === my) openRoom(my, 3);
+}
+function openRoom(my, tries) {
+  const code = Array.from(crypto.getRandomValues(new Uint32Array(ONLINE.codeLength)), (n) => n % ONLINE.icons.length);
+  const peer = my.peer = new Peer(roomId(code), { debug: 0 });
+  peer.on('open', () => {
+    if (net !== my || my.conn) return;
+    showCode(code);
+    showOnline('room', 'Bu resimleri arkadaşına söyle. Arkadaşın bekleniyor... ⏳');
+  });
+  peer.on('connection', (conn) => {
+    if (net !== my || my.conn) return conn.on('open', () => conn.close());   // odaya tek kişi girer
+    useConnection(my, conn);
+  });
+  peer.on('error', (error) => {
+    if (net !== my || my.playing) return;
+    if (error.type === 'unavailable-id' && tries > 1) { peer.destroy(); openRoom(my, tries - 1); }
+    else if (!my.conn) openChoice(NO_INTERNET);
+  });
+  // Servisle bağ koparsa oda görünmez olur: beklerken yeniden bağlan.
+  peer.on('disconnected', () => { if (net === my && !my.conn && !peer.destroyed) setTimeout(() => { if (net === my && !my.conn && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000); });
+}
+
+async function joinRoom(code) {
+  const my = startNet(false);
+  showCode(code);
+  showOnline('busy', 'Odaya giriliyor... ⏳');
+  my.timer = setTimeout(() => { if (net === my && !my.playing) openCode('Odaya girilemedi. Kodu tekrar dene.'); }, ONLINE.wait * 1000);
+  try { await loadPeer(); } catch { if (net === my) openCode(NO_INTERNET); return; }
+  if (net !== my) return;
+  const peer = my.peer = new Peer({ debug: 0 });
+  peer.on('open', () => { if (net === my && !my.conn) useConnection(my, peer.connect(roomId(code), { reliable: true, serialization: 'json' })); });
+  peer.on('error', (error) => {
+    if (net !== my || my.playing) return;
+    openCode(error.type === 'peer-unavailable' ? 'Bu kodla bir oda yok. Tekrar dene!' : NO_INTERNET);
+  });
+}
+
+function useConnection(my, conn) {
+  my.conn = conn;
+  my.quiet = 0;
+  conn.on('open', () => {
+    if (net !== my) return;
+    my.open = true;
+    if (!my.host) netSend({ t: 'hi', v: ONLINE.version, hero: my.heroes[1] });
+  });
+  conn.on('data', (data) => {
+    if (net !== my || !data || typeof data !== 'object') return;
+    my.quiet = 0;
+    netReceive(data);
+  });
+  conn.on('close', () => { if (net === my) netLost(); });
+  conn.on('error', () => { if (net === my) netLost(); });
+}
+
+function netSend(data) {
+  if (net?.open && net.conn.open) net.conn.send(data);
+}
+
+function closeNet() {
+  if (!net) return;
+  const old = net;
+  netSend({ t: 'bye' });
+  net = null;
+  clearTimeout(old.timer);
+  if (old.peer) setTimeout(() => old.peer.destroy(), old.open ? 300 : 0);   // "bye" yola çıksın
+  if (old.playing) resize();   // kendi ekran boyuna dön
+}
+
+function netLost(title = 'Bağlantı koptu 🔌') {
+  const { playing, host } = net;
+  closeNet();
+  if (!playing) return host ? openChoice('Bağlantı koptu. Yeni bir oda kur!') : openCode('Bağlantı koptu. Kodu tekrar dene.');
+  showMessage({ title, text: 'İstersen yeniden oda kurup devam edebilirsiniz!', button: '👫 YENİ ODA', hero: currentHero(), action: () => { openMenu(); openChoice(); } });
+}
+
+// Maç dururken de karşı tarafa "buradayım" der ve sessizliği ölçer.
+setInterval(() => {
+  if (!net?.conn) return;
+  netSend({ t: 'ping' });
+  if (++net.quiet > (net.open ? ONLINE.quiet : ONLINE.wait)) netLost();
+}, 1000);
+
+// ---------- Maçın yönetimi ----------
+function netStart(nextLevel) {   // yalnızca odayı kuran çağırır
+  netSend({ t: 'start', level: nextLevel, hero: net.heroes[0] });
+  beginOnline(nextLevel);
+}
+function beginOnline(nextLevel) {
+  clearTimeout(net.timer);
+  net.playing = true;
+  net.events = [];
+  mode = 'match';
+  duo = true;
+  level = nextLevel;
+  resize();
+  SOUNDS.power();
+  startLevel();
+  targetX = myPlayer().x;
+  if (document.hidden) pause();
+  net.foeTarget = me.x;
+}
+function netRematch() {
+  if (net.host) return netStart(level + 1);
+  netSend({ t: 'again' });
+  $('msgText').textContent = 'Rövanş istendi, arkadaşın bekleniyor... ⏳';
+}
+function netResume() {
+  netSend({ t: 'go' });
+  setState('play');
+}
+
+function netReceive(data) {
+  if (data.t === 'bye') return netLost('Arkadaşın çıktı 👋');
+  if (net.host && data.t === 'hi' && !net.playing) {
+    if (data.v !== ONLINE.version) return openChoice('Oyunun sürümleri farklı. İki cihazda da sayfayı yenileyin.');
+    net.heroes[1] = heroFromNet(data.hero);
+    netStart(1);
+  }
+  if (!net.host && data.t === 'start') {
+    net.heroes[0] = heroFromNet(data.hero);
+    beginOnline(Math.round(clampNumber(data.level, 1, 999)));
+  }
+  if (!net.playing) return;
+  if (data.t === 'pause') pause(true);
+  if (data.t === 'go' && state === 'pause') {
+    if (document.hidden) netSend({ t: 'pause' });   // ekranı kapalı olan henüz hazır değil
+    else setState('play');
+  }
+  if (net.host) {
+    if (data.t === 'move') rival.targetX = clampNumber(data.x, 0, W);
+    if (data.t === 'hop' && state === 'play' && kickoffIn <= 0) hop(rival);
+    if (data.t === 'again' && state === 'message') netStart(level + 1);
+  } else {
+    if (data.t === 'state' && state === 'play') readState(data);
+    if (data.t === 'end' && state === 'play') finishDuo();
+  }
+}
+
+// ---------- Sahanın durumu ----------
+const PLAYER_TIMERS = ['shotIn', 'stun', 'slow', 'giant', 'wall', 'bolt'];
+const round = (n) => Math.round((n ?? 0) * 100) / 100;
+
+function netTick(dt) {
+  if (!net?.playing || state !== 'play') return;
+  net.sendIn -= dt;
+  if (net.sendIn > 0) return;
+  net.sendIn = ONLINE.rate;
+  if (net.host) sendState();
+  else netSend({ t: 'move', x: round(targetX) });
+}
+
+function sendState() {
+  if ((net.conn.dataChannel?.bufferedAmount ?? 0) > 20000) return;   // yavaş internette eski durumlar birikmesin
+  const player = (p, goal) => [p.x, goal, p.air, p.speed, ...PLAYER_TIMERS.map((timer) => p[timer])].map(round);
+  netSend({
+    t: 'state',
+    ball: [ball.x, ball.y, ball.vx, ball.vy, ball.spin].map(round),
+    me: player(me, targetX),
+    rival: player(rival, rival.targetX),
+    boxes: boxes.map((box) => [Object.keys(MATCH_POWERS).indexOf(box.kind), round(box.x), round(box.up), round(box.left)]),
+    game: [myGoals, rivalGoals, round(kickoffIn), round(time)],
+    events: net.events,
+  });
+  net.events = [];
+}
+/** Maç bitince son skor ve "bitti" haberi gider. */
+function netFinish() {
+  if (!net?.host) return;
+  sendState();
+  netSend({ t: 'end' });
+}
+
+/** Gelen durum: küçük farklar yumuşatılır, büyük farklarda doğrudan yerine konur. */
+function readState(data) {
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const u = unit(), far = 5000;
+  const near = (now, next) => (Math.abs(next - now) > u ? next : now + (next - now) * 0.35);
+  const [mine, theirs, waiting, clock] = list(data.game);
+  const oldWait = kickoffIn;
+  myGoals = Math.round(clampNumber(mine, 0, MATCH.goals));
+  rivalGoals = Math.round(clampNumber(theirs, 0, MATCH.goals));
+  kickoffIn = clampNumber(waiting, 0, 3);
+  time = clampNumber(clock, 0, 1e7);
+  const fresh = kickoffIn > oldWait + 0.3;   // golden sonra herkes yerine döner
+
+  const b = list(data.ball);
+  const bx = clampNumber(b[0], 0, W), by = clampNumber(b[1], 0, H);
+  ball.x = fresh ? bx : near(ball.x, bx);
+  ball.y = fresh ? by : near(ball.y, by);
+  ball.vx = clampNumber(b[2], -far, far);
+  ball.vy = clampNumber(b[3], -far, far);
+  ball.spin = clampNumber(b[4], -1e6, 1e6);
+
+  for (const [player, raw] of [[me, data.me], [rival, data.rival]]) {
+    const p = list(raw), x = clampNumber(p[0], 0, W);
+    player.x = fresh ? x : near(player.x, x);
+    if (player === me) net.foeTarget = clampNumber(p[1], 0, W);
+    // Kendi zıplaman beklemeden görünür; haberi karşıya varana kadar eski durum onu bozmaz.
+    if (player === me || fresh || net.hopped <= 0) {
+      player.air = clampNumber(p[2], 0, H);
+      player.speed = clampNumber(p[3], -far, far);
+    }
+    PLAYER_TIMERS.forEach((timer, i) => { player[timer] = clampNumber(p[4 + i], 0, 20); });
+  }
+  if (fresh) targetX = rival.x;
+
+  const kinds = Object.keys(MATCH_POWERS);
+  boxes = list(data.boxes).slice(0, 4).filter((box) => Array.isArray(box) && kinds[box[0]])
+    .map(([kind, x, up, left]) => ({ kind: kinds[kind], x: clampNumber(x, 0, W), up: clampNumber(up, 0, 3), left: clampNumber(left, 0, BOXES.life) }));
+  for (const event of list(data.events).slice(0, 20)) {
+    if (Array.isArray(event) && Object.hasOwn(MATCH_EVENTS, event[0])) MATCH_EVENTS[event[0]](event[1], event[2], event[3]);
+  }
+  updateHud();
+}
+
+/** Katılan cihaz: iki durum arasında oyuncuları ve topu kendi hesabıyla yürütür, görüntü akıcı olur. */
+function updateGuest(dt) {
+  const u = unit(), speed = MATCH.playerSpeed * u;
+  net.hopped = Math.max(0, net.hopped - dt);
+  if (keys.left || keys.a) targetX -= speed * dt;
+  if (keys.right || keys.d) targetX += speed * dt;
+  targetX = Math.max(W / 2 + u * 0.4, Math.min(W, targetX));
+  movePlayer(rival, targetX, speed, dt);
+  movePlayer(me, net.foeTarget, speed, dt);
+  if (kickoffIn > 0) {
+    kickoffIn -= dt;
+    return;
+  }
+  for (const player of [me, rival]) for (const timer of PLAYER_TIMERS) player[timer] = Math.max(0, player[timer] - dt);
+  for (let i = 0; i < 3; i++) moveBall(dt / 3);
+}
+
+// ---------- Düğmeler (game.js açılırken çağırır) ----------
+function setupOnline() {
+  $('playDuo').onclick = () => { SOUNDS.fruit(); openChoice(); };
+  $('sameTablet').onclick = () => { SOUNDS.fruit(); $('online').hidden = true; openPick(0); };
+  $('makeRoom').onclick = () => { SOUNDS.power(); makeRoom(); };
+  $('enterCode').onclick = () => { SOUNDS.fruit(); openCode(); };
+  $('onlineBack').onclick = () => { if ($('onlineChoice').hidden) openChoice(); else openMenu(); };
+  $('onlineKeys').replaceChildren(...ONLINE.icons.map((icon, n) => {
+    const button = document.createElement('button');
+    button.textContent = icon;
+    button.onclick = () => typeIcon(n);
+    return button;
+  }));
+  const erase = document.createElement('button');
+  erase.textContent = '⬅ Sil';
+  erase.className = 'erase';
+  erase.onclick = () => { typed.pop(); showCode(typed); };
+  $('onlineKeys').append(erase);
+  window.addEventListener('pagehide', closeNet);
+}

@@ -1,6 +1,6 @@
 // ---------- MAÇ MODU: kahramanın solda, rakip sağda. Üç gol atan kazanır. ----------
 // Uzunluklar "boy" cinsindendir: unit() bir oyuncunun ekrandaki boyudur.
-const MATCH = { goals: 3, gravity: 9, jump: 5.6, playerSpeed: 7, rivalSpeed: 2.3, rivalStep: 0.3, maxBall: 12 };
+const MATCH = { goals: 3, gravity: 9, jump: 5.6, playerSpeed: 7, rivalSpeed: 2.3, rivalStep: 0.3, maxBall: 12, goalHeight: 2.6 };
 
 // İki kişilik maç: kahraman güçleri kapalıdır, iki oyuncu eşittir. Herkes kendi yarı sahasında oynar.
 const DUO = {
@@ -27,10 +27,41 @@ const ballSize = () => (twist() === 'devtop' ? 0.42 : 0.28);
 const bodyScale = (player) => (player.giant > 0 ? 1.45 : 1);
 const pace = (player) => (player.stun > 0 ? 0 : player.slow > 0 ? 0.4 : 1);
 const goalWidth = () => unit() * 0.75;
-const goalTop = () => groundY() - unit() * 2.1;
+const goalTop = () => groundY() - unit() * MATCH.goalHeight;
 const rivalNeeds = () => MATCH.goals + (!duo && has('heart') ? 1 : 0);
 const shotWait = () => (duo ? DUO.shotWait : has('bolt') || has('long') ? 5 : 8);
-const duoHero = (n) => HEROES[save.duo[n]] ?? HEROES[n];
+const duoHero = (n) => HEROES[net ? (net.host === (n === 0) ? save.hero : net.heroes[n]) : save.duo[n]] ?? HEROES[n];
+
+// Maçtaki sesler ve parıltılar. Online maçta odayı kuran bunları karşı cihaza da bildirir.
+const MATCH_EVENTS = {
+  box(x, y, kind) {
+    if (Object.hasOwn(MATCH_POWERS, kind)) burst(clampNumber(x, 0, W), clampNumber(y, 0, H), '#ffd21f', MATCH_POWERS[kind].icon);
+  },
+  power(n, kind) {
+    if (!Object.hasOwn(MATCH_POWERS, kind)) return;
+    const power = MATCH_POWERS[kind];
+    burst((n === 0 ? me : rival).x, groundY() - unit() * 1.6, '#ffd21f', `${power.icon} ${power.name}!`);
+    if (power.stun) SOUNDS.hit();
+    else SOUNDS.power();
+  },
+  shot() {
+    burst(ball.x, ball.y, '#ffd21f', 'SÜPER ŞUT!');
+    SOUNDS.power();
+  },
+  kick() { SOUNDS.jump(); },
+  goal(n) {
+    const happy = n === 0 || duo;   // iki kişilikte her gol kutlanır
+    for (let i = 0; i < (happy ? 4 : 1); i++) burst(W / 2 + (i - 1.5) * 60, H * 0.35, PARTY[i], i ? '' : happy ? 'GOOOL!' : 'Rakip attı!');
+    if (happy) {
+      SOUNDS.win();
+      cheer(n === 0 ? me : rival, 1.6);   // gol atan kahraman sevinir
+    } else SOUNDS.hit();
+  },
+};
+function matchEvent(...event) {
+  MATCH_EVENTS[event[0]](...event.slice(1));
+  if (net?.host && net.events.length < 20) net.events.push(event);
+}
 
 function startMatch() {
   myGoals = rivalGoals = 0;
@@ -78,7 +109,7 @@ function updateBoxes(dt) {
       if (Math.hypot(box.x - player.x, box.up * u - u * 0.5 - player.air) > u * 0.75) continue;
       box.left = 0;
       player.power = box.kind;
-      burst(box.x, groundY() - box.up * u, '#ffd21f', MATCH_POWERS[box.kind].icon);
+      matchEvent('box', box.x, groundY() - box.up * u, box.kind);
     }
   }
   boxes = boxes.filter((box) => box.left > 0);
@@ -93,10 +124,8 @@ function usePower(player) {
   if (power.giant) player.giant = power.giant;
   if (power.wall) player.wall = power.wall;
   if (player.power === 'sut') player.shotIn = 0;
+  matchEvent('power', player === me ? 0 : 1, player.power);
   player.power = null;
-  burst(player.x, groundY() - unit() * 1.6, '#ffd21f', `${power.icon} ${power.name}!`);
-  if (power.stun) SOUNDS.hit();
-  else SOUNDS.power();
 }
 
 function hop(player) {
@@ -140,26 +169,26 @@ function kickBall(player, dir, radius) {
     player.shotIn = player.wait ?? shotWait();
     ball.vx = dir * u * 11;
     ball.vy = -u * 2.6;
-    burst(ball.x, ball.y, '#ffd21f', 'SÜPER ŞUT!');
-    SOUNDS.power();
+    matchEvent('shot');
     return;
   }
   const power = Math.max(u * 4.5, Math.hypot(ball.vx, ball.vy) * 0.75);
   ball.vx = nx * power + player.vx * 0.4 + dir * u * 1.4;
   ball.vy = ny * power - u * 2;
-  SOUNDS.jump();
+  matchEvent('kick');
 }
 
 function updateMatch(dt) {
+  if (net && !net.host) return updateGuest(dt);
   const u = unit(), step = MATCH.playerSpeed * u * dt;
-  // İki kişilikte A ve D soldaki oyuncunun, ok tuşları sağdaki oyuncunundur.
-  if (duo ? keys.a : keys.left) targetX -= step;
-  if (duo ? keys.d : keys.right) targetX += step;
+  // Aynı tablette A ve D soldaki oyuncunun, ok tuşları sağdaki oyuncunundur. Online maçta ikisi de olur.
+  if (net ? keys.a || keys.left : duo ? keys.a : keys.left) targetX -= step;
+  if (net ? keys.d || keys.right : duo ? keys.d : keys.right) targetX += step;
   targetX = Math.max(0, Math.min(duo ? W / 2 - u * 0.4 : W, targetX));
   movePlayer(me, targetX, MATCH.playerSpeed * u, dt);
   if (duo) {
-    if (keys.left) rival.targetX -= step;
-    if (keys.right) rival.targetX += step;
+    if (!net && keys.left) rival.targetX -= step;
+    if (!net && keys.right) rival.targetX += step;
     rival.targetX = Math.max(W / 2 + u * 0.4, Math.min(W, rival.targetX));
     movePlayer(rival, rival.targetX, MATCH.playerSpeed * u, dt);
   }
@@ -246,12 +275,7 @@ function checkGoal() {
   if (!mine && !theirs) return false;
   if (mine) myGoals++;
   else rivalGoals++;
-  const happy = mine || duo;   // iki kişilikte her gol kutlanır
-  for (let i = 0; i < (happy ? 4 : 1); i++) burst(W / 2 + (i - 1.5) * 60, H * 0.35, PARTY[i], i ? '' : happy ? 'GOOOL!' : 'Rakip attı!');
-  if (happy) {
-    SOUNDS.win();
-    cheer(mine ? me : rival, 1.6);   // gol atan kahraman sevinir
-  } else SOUNDS.hit();
+  matchEvent('goal', mine ? 0 : 1);
   updateHud();
   if (duo && Math.max(myGoals, rivalGoals) >= MATCH.goals) finishDuo();
   else if (myGoals >= MATCH.goals) winLevel();
@@ -262,18 +286,21 @@ function checkGoal() {
 
 /** Maç sonu. Rekor ve açılan kahramanlar değişmez; rövanş sıradaki dünyada oynanır. */
 function finishDuo() {
+  netFinish();
   const n = myGoals > rivalGoals ? 0 : 1;
+  const won = net && net.host === (n === 0);
   const winner = DUO.players[n];
   for (let i = 0; i < 12; i++) burst(Math.random() * W, Math.random() * H * 0.6, PARTY[i % PARTY.length]);
   showMessage({
-    title: `${winner.icon} ${winner.name} kazandı! 🏆`,
+    title: net ? (won ? 'Kazandın! 🏆' : 'Harika maçtı! 💪') : `${winner.icon} ${winner.name} kazandı! 🏆`,
     text: `${duoHero(n).name} maçı ${Math.max(myGoals, rivalGoals)} - ${Math.min(myGoals, rivalGoals)} aldı. İkiniz de harikaydınız!`,
     button: '🔄 RÖVANŞ',
     hero: duoHero(n),
     mood: 'cheer',
-    action: () => { level++; startLevel(); },
+    action: () => { if (net) return netRematch(); level++; startLevel(); },
   });
-  setTimeout(() => heroVoice(duoHero(n)), 1000);
+  const hero = duoHero(n);
+  setTimeout(() => heroVoice(hero), 1000);
   // Hızlı hızlı dokunan parmaklar yanlışlıkla düğmeye basmasın.
   const buttons = [$('msgButton'), $('msgMenu')];
   for (const button of buttons) button.disabled = true;
@@ -375,7 +402,7 @@ function drawMatch() {
   }
   ctx.restore();
   if (duo && kickoffIn > 0 && myGoals + rivalGoals === 0) {
-    DUO.players.forEach((player, n) => drawText(player.name, W * (0.25 + n * 0.5), H * 0.3, u * 0.5, player.color));
+    DUO.players.forEach((player, n) => drawText(net ? (net.host === (n === 0) ? 'SEN' : '') : player.name, W * (0.25 + n * 0.5), H * 0.3, u * 0.5, player.color));
   }
   if (kickoffIn > 0) drawText(`${myGoals} - ${rivalGoals}`, W / 2, H * 0.45, u * 0.9, '#ffd21f');
 }

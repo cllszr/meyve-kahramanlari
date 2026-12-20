@@ -1,6 +1,6 @@
 // Oyunun bir kopyasını tablette saklar. İnternet varsa en yeni dosyalar gelir, yoksa saklanan kopya açılır.
 const STORE = 'meyve-kahramanlari';
-const FILES = ['./', 'style.css', 'characters.js', 'sesler.js', 'match.js', 'race.js', 'game.js', 'manifest.json', 'simge-192.png', 'simge-512.png'];
+const FILES = ['./', 'style.css', 'characters.js', 'sesler.js', 'match.js', 'race.js', 'online.js', 'peerjs.min.js', 'game.js', 'manifest.json', 'simge-192.png', 'simge-512.png'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

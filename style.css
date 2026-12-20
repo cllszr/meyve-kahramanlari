@@ -79,3 +79,25 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 }
 #duck span { display: block; font-size: 30px; }
 #duck:active { background: #ff9a1f; transform: scale(.94); }
+
+/* Online maç: oda kodu ekranı */
+#online { background: linear-gradient(160deg, rgba(210, 240, 255, .95), rgba(225, 215, 255, .95)); }
+#onlineChoice { display: flex; flex-direction: column; gap: 16px; width: min(100%, 420px); }
+#makeRoom { background: #1d5fd6; }
+#enterCode { background: #7a2fd0; }
+#sameTablet { background: #0b7a38; }
+#onlineChoice small { font-size: 15px; }
+#onlineCode { display: flex; gap: 10px; }
+#onlineCode span { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 18px; background: #fff; border: 4px solid #1b2a59; font-size: 44px; }
+#onlineKeys { display: grid; grid-template-columns: repeat(4, 70px); gap: 10px; }
+#onlineKeys button { height: 70px; border-radius: 18px; background: #fff; border: 3px solid #b9c4e0; font-size: 38px; padding: 0; }
+#onlineKeys button:active { background: #fff3b8; transform: scale(.94); }
+#onlineKeys .erase { grid-column: span 4; height: 46px; font-size: 20px; font-weight: bold; color: #1b2a59; }
+@media (max-height: 520px) {
+  #onlineChoice { flex-flow: row wrap; justify-content: center; width: auto; gap: 10px; }
+  #onlineChoice .big { font-size: 20px; padding: 12px 18px; }
+  #onlineCode span { width: 50px; height: 50px; font-size: 30px; border-width: 3px; }
+  #onlineKeys { grid-template-columns: repeat(6, 60px); gap: 6px; }
+  #onlineKeys button { height: 52px; font-size: 30px; }
+  #onlineKeys .erase { grid-column: span 6; height: 38px; font-size: 17px; }
+}
