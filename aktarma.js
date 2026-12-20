@@ -2,7 +2,8 @@
 // Bazı modemler ve mobil internet, cihazların doğrudan bağlanmasına izin vermez. O zaman iki cihaz da
 // aynı servise bağlanır; servis birinin yazdığını diğerine iletir. Dil: MQTT 3.1.1, yalnızca gereken kadarı.
 // Kanalın adı her denemede yeniden üretilen uzun, rastgele bir anahtardır. Oyun verisi yalnızca sayılardır.
-const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];   // ilki çalışmazsa ikincisi
+// İkincisi saniyede ~10 mesajdan fazlasını yavaşlatır; yalnızca ilki açılmazsa kullanılır (online.js: backup).
+const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 
 const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
 

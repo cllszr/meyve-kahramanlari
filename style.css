@@ -102,3 +102,12 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
   #onlineKeys .erase { grid-column: span 6; height: 38px; font-size: 17px; }
 }
 #pickOnline { background: #1d5fd6; font-size: clamp(18px, 4.6vw, 26px); padding: 10px 26px; }
+
+/* Telsiz: sağ altta, basılı tutunca konuşulur */
+#voice { position: fixed; z-index: 3; right: calc(12px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; }
+#talk { width: 92px; height: 92px; border-radius: 50%; background: #fff; color: #1b2a59; border: 4px solid #1b2a59; font-weight: bold; font-size: 13px; line-height: 1.1; padding: 0; touch-action: none; }
+#talk span { display: block; font-size: 32px; }
+#talk.on { background: #ff3d4f; color: #fff; animation: talk .6s ease-in-out infinite alternate; }
+#hear { width: 48px; height: 48px; border-radius: 50%; background: #fff; border: 3px solid #1b2a59; font-size: 22px; padding: 0; }
+#hear.on { background: #bfe6ff; animation: talk .4s ease-in-out infinite alternate; }
+@keyframes talk { to { transform: scale(1.1); } }

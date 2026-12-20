@@ -200,15 +200,17 @@ function tryPipes(my, conn, key) {
   if (typeof key === 'string' && /^[0-9a-f]{32}$/.test(key)) my.relayTimer = setTimeout(() => {
     if (net !== my || my.pipe) return;
     if (!my.host) $('onlineText').textContent = 'Neredeyse tamam, bağlanıyor... ⏳';
-    for (const url of RELAYS) {
+    my.backupAt = Date.now() + 3000;
+    RELAYS.forEach((url, n) => {
       const relay = openRelay(url, key, my.host, handlers(() => relay));
+      relay.backup = n > 0;   // ikinci servis yavaş: yalnızca ilki açılmazsa kullanılır
       my.pipes.push(relay);
-    }
+    });
   }, ONLINE.relayAfter * 1000);
 
   if (!my.host) my.hiTimer = setInterval(() => {
     if (net !== my || my.pipe) return;
-    const pipe = my.pipes.find((one) => one.isOpen());   // sıra: doğrudan, birinci servis, ikinci servis
+    const pipe = my.pipes.find((one) => one.isOpen() && (!one.backup || Date.now() > my.backupAt));   // sıra: doğrudan, birinci servis, ikinci servis
     if (pipe) pipe.send({ t: 'hi', v: ONLINE.version, hero: my.heroes[1], car: my.cars[1] });
   }, 400);
 }
@@ -225,6 +227,7 @@ function closeNet() {
   clearTimeout(old.timer);
   setTimeout(() => { closePipes(old); old.peer?.destroy(); }, old.pipe ? 300 : 0);   // "bye" yola çıksın
   if (old.playing) resize();   // kendi ekran boyuna dön
+  updateVoice();
 }
 
 function netLost(title = 'Bağlantı koptu 🔌') {
@@ -294,6 +297,7 @@ function netReceive(data) {
     beginOnline(Math.round(clampNumber(data.level, 1, 999)));
   }
   if (!net.playing) return;
+  if (data.t === 'voice') return hearVoice(data);
   if (data.t === 'pause') pause(true);
   if (data.t === 'go' && state === 'pause') {
     if (document.hidden) netSend({ t: 'pause' });   // ekranı kapalı olan henüz hazır değil
@@ -469,7 +473,7 @@ function showRaceResult(order) {
   for (let i = 0; i < 12; i++) burst(Math.random() * W, Math.random() * H * 0.6, PARTY[i % PARTY.length]);
   showMessage({
     title: won ? 'Kazandın! 🏆' : 'Harika yarıştı! 💪',
-    text: `Sen ${mine}., arkadaşın ${theirs}. oldu!`,
+    text: `Sen ${mine}., arkadaşın ${theirs}. oldu! 🎤 ile konuşabilirsiniz.`,
     button: '🔄 RÖVANŞ',
     hero: currentHero(),
     mood: 'cheer',

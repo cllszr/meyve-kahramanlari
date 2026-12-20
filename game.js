@@ -234,6 +234,7 @@ function setState(next) {
   $('message').hidden = next !== 'message' && next !== 'pause';
   $('hud').hidden = next !== 'play';
   $('duck').hidden = next !== 'play' || mode !== 'run';
+  updateVoice();
   updateHud();
 }
 
@@ -921,6 +922,7 @@ $('playRun').onclick = () => play('run');
 $('playMatch').onclick = () => play('match');
 $('playRace').onclick = () => { SOUNDS.fruit(); openPick('car'); };
 setupOnline();
+setupVoice();
 $('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openChoice() : picking === 'netcar' ? openPick('car') : openMenu());
 $('msgButton').onclick = () => onMessageButton();
 $('msgMenu').onclick = openMenu;
