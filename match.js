@@ -248,8 +248,10 @@ function checkGoal() {
   else rivalGoals++;
   const happy = mine || duo;   // iki kişilikte her gol kutlanır
   for (let i = 0; i < (happy ? 4 : 1); i++) burst(W / 2 + (i - 1.5) * 60, H * 0.35, PARTY[i], i ? '' : happy ? 'GOOOL!' : 'Rakip attı!');
-  if (happy) SOUNDS.win();
-  else SOUNDS.hit();
+  if (happy) {
+    SOUNDS.win();
+    cheer(mine ? me : rival, 1.6);   // gol atan kahraman sevinir
+  } else SOUNDS.hit();
   updateHud();
   if (duo && Math.max(myGoals, rivalGoals) >= MATCH.goals) finishDuo();
   else if (myGoals >= MATCH.goals) winLevel();
@@ -268,8 +270,10 @@ function finishDuo() {
     text: `${duoHero(n).name} maçı ${Math.max(myGoals, rivalGoals)} - ${Math.min(myGoals, rivalGoals)} aldı. İkiniz de harikaydınız!`,
     button: '🔄 RÖVANŞ',
     hero: duoHero(n),
+    mood: 'cheer',
     action: () => { level++; startLevel(); },
   });
+  setTimeout(() => heroVoice(duoHero(n)), 1000);
   // Hızlı hızlı dokunan parmaklar yanlışlıkla düğmeye basmasın.
   const buttons = [$('msgButton'), $('msgMenu')];
   for (const button of buttons) button.disabled = true;
@@ -349,7 +353,7 @@ function drawMatch() {
     ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(player.x, ground - u * 0.5 * bodyScale(player) - player.air, u * bodyScale(player) * (0.68 + Math.sin(time * 10) * 0.04), 0, 7); ctx.stroke();
   }
-  const drawRunner = (player, hero) => drawHero(ctx, hero, player.x, ground - u * 0.48 * bodyScale(player) - player.air, u * bodyScale(player), time, player.stun > 0 ? 'ouch' : 'happy', Math.abs(player.vx) > u * 0.3 ? Math.sin(time * 16) : 0);
+  const drawRunner = (player, hero) => drawHero(ctx, hero, player.x, ground - u * 0.48 * bodyScale(player) - player.air, u * bodyScale(player), time, player.stun > 0 ? 'ouch' : cheerLeft > 0 && player === cheerPlayer ? 'cheer' : 'happy', Math.abs(player.vx) > u * 0.3 ? Math.sin(time * 16) : 0);
   if (duo) {
     [me, rival].forEach((player, n) => {
       drawMarker(player, DUO.players[n].color);

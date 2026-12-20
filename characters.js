@@ -75,6 +75,16 @@ const HEROES = [
   { id: 'madalya', name: 'Altın Madalya', cape: '#16a34a', mask: '#7a2fd0', power: 'long' },
   { id: 'denizalti', name: 'Fosur Denizaltı', cape: '#e6263c', mask: '#1b2a59', power: 'long' },
   { id: 'sut', name: 'Lıkır Süt', cape: '#7a2fd0', mask: '#ff4fa0', power: 'heart' },
+  { id: 'makas', name: 'Kırt Makas', cape: '#2667ff', mask: '#1b2a59', power: 'wide' },
+  { id: 'cetvel', name: 'Ölçer Cetvel', cape: '#e6263c', mask: '#2667ff', power: 'long' },
+  { id: 'hoparlor', name: 'Gümgüm Hoparlör', cape: '#ffd21f', mask: '#e6263c', power: 'bolt' },
+  { id: 'discfircasi', name: 'Parıltı Diş Fırçası', cape: '#16a34a', mask: '#ff4fa0', power: 'heart' },
+  { id: 'bulut', name: 'Pamuk Bulut', cape: '#7a2fd0', mask: '#2667ff', power: 'slow' },
+  { id: 'tencere', name: 'Kapak Tencere', cape: '#00a6a6', mask: '#1b2a59', power: 'heart' },
+  { id: 'mikrofon', name: 'Lalala Mikrofon', cape: '#ff4fa0', mask: '#7a2fd0', power: 'bolt' },
+  { id: 'kaykay', name: 'Vızır Kaykay', cape: '#ff7a00', mask: '#16a34a', power: 'start' },
+  { id: 'yoyo', name: 'Fırfır Yoyo', cape: '#16a34a', mask: '#e6263c', power: 'wide' },
+  { id: 'sabun', name: 'Köpük Sabun', cape: '#2667ff', mask: '#ff7a00', power: 'slow' },
 ];
 
 // Bölüm geçtikçe açılan kahraman sayısı; aşağıdakiler ve fotoğrafla eklenenler hep açıktır.
@@ -572,6 +582,125 @@ const BODIES = {
     c.fillStyle = '#4aa8ff';
     c.beginPath(); c.moveTo(-29, 26); c.quadraticCurveTo(-15, 18, 0, 26); c.quadraticCurveTo(15, 34, 29, 26); c.lineTo(29, 34); c.lineTo(-29, 34); c.fill();
   },
+  makas(c, t) {
+    const snip = Math.sin(t * 6) * 0.12;   // ağzını açıp kapar
+    for (const side of [-1, 1]) {
+      c.save(); c.rotate(side * (0.4 + snip));
+      shape(c, '#c9d3e6', (p) => { p.moveTo(-9, 0); p.lineTo(0, -56); p.lineTo(9, 0); p.closePath(); });
+      c.restore();
+    }
+    for (const side of [-1, 1]) {
+      c.beginPath(); c.arc(side * 21, 33, 11, 0, 7);
+      c.strokeStyle = INK; c.lineWidth = 12; c.stroke();
+      c.strokeStyle = '#ff3d4f'; c.lineWidth = 6; c.stroke();
+    }
+    shape(c, '#ff3d4f', (p) => { p.arc(0, 2, 29, 0, 7); });
+    shape(c, '#c9d3e6', (p) => { p.arc(0, -21, 4, 0, 7); });
+  },
+  cetvel(c) {
+    shape(c, '#ffd21f', (p) => { p.roundRect(-27, -48, 54, 88, 6); });
+    c.strokeStyle = INK; c.lineWidth = 2.5; c.lineCap = 'round';
+    c.beginPath();
+    for (let y = -40; y <= 32; y += 8) { const w = (y + 40) % 24 === 0 ? 13 : 7; c.moveTo(-27, y); c.lineTo(-27 + w, y); }
+    c.stroke();
+    c.fillStyle = '#ff9f1c'; c.fillRect(-24, 30, 48, 7);
+  },
+  hoparlor(c, t) {
+    for (let n = 0; n < 2; n++) {   // yanından çıkıp süzülen notalar
+      const rise = (t * 0.7 + n * 0.5) % 1, x = (n ? 44 : -44) + Math.sin(rise * 6) * 4, y = 10 - rise * 50;
+      c.save(); c.globalAlpha *= 1 - rise;
+      shape(c, INK, (p) => { p.ellipse(x, y, 5, 4, -0.4, 0, 7); });
+      c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x + 4, y); c.lineTo(x + 4, y - 15); c.lineTo(x + 10, y - 11); c.stroke();
+      c.restore();
+    }
+    shape(c, '#3c4a63', (p) => { p.roundRect(-33, -46, 66, 86, 10); });
+    const thump = 1 + Math.max(0, Math.sin(t * 8)) * 0.06;   // müziğin ritmiyle zıplayan zar
+    shape(c, '#9aa5b8', (p) => { p.arc(0, -31, 9 * thump, 0, 7); });
+    shape(c, '#9aa5b8', (p) => { p.arc(0, 8, 28 * thump, 0, 7); });
+  },
+  discfircasi(c, t) {
+    shape(c, '#4aa8ff', (p) => { p.roundRect(-24, -30, 48, 72, 14); });
+    shape(c, '#fff', (p) => { p.roundRect(-24, -50, 48, 20, 4); });
+    c.strokeStyle = '#4aa8ff'; c.lineWidth = 3;
+    c.beginPath(); for (let x = -16; x <= 16; x += 8) { c.moveTo(x, -47); c.lineTo(x, -33); } c.stroke();
+    // Üstündeki çizgili diş macunu sallanır.
+    const sway = Math.sin(t * 5) * 3;
+    shape(c, '#fff', (p) => { p.moveTo(-18, -50); p.quadraticCurveTo(-10 + sway, -64, 0 + sway, -58); p.quadraticCurveTo(12 + sway, -64, 18, -50); p.closePath(); });
+    c.strokeStyle = '#ff5a6e'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(-10, -52); c.quadraticCurveTo(sway, -60, 10, -52); c.stroke();
+    c.fillStyle = '#fff';   // parıltı
+    const glint = 3 + Math.sin(t * 7) * 2;
+    c.beginPath(); c.moveTo(34, -40 - glint * 2); c.lineTo(36, -42); c.lineTo(34 + glint * 2, -40); c.lineTo(36, -38); c.lineTo(34, -40 + glint * 2); c.lineTo(32, -38); c.lineTo(34 - glint * 2, -40); c.lineTo(32, -42); c.fill();
+  },
+  bulut(c, t) {
+    for (let n = 0; n < 3; n++) {   // altından damlayan yağmur
+      const fall = (t * 1.2 + n * 0.33) % 1, x = -22 + n * 22;
+      c.save(); c.globalAlpha *= 1 - fall;
+      shape(c, '#4aa8ff', (p) => { const y = 34 + fall * 26; p.moveTo(x, y - 7); p.quadraticCurveTo(x + 6, y + 4, x, y + 4); p.quadraticCurveTo(x - 6, y + 4, x, y - 7); });
+      c.restore();
+    }
+    const puffs = [[-26, 6, 18], [-12, -16, 20], [12, -20, 22], [30, 0, 18], [0, 14, 24]];
+    for (const [x, y, r] of puffs) shape(c, '#fff', (p) => { p.arc(x, y, r, 0, 7); });
+    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, 2, 32, 24, 0, 0, 7); c.fill();
+  },
+  tencere(c, t) {
+    for (let n = 0; n < 2; n++) {   // buhar
+      const rise = (t * 0.8 + n * 0.5) % 1;
+      c.save(); c.globalAlpha *= 0.8 * (1 - rise);
+      c.fillStyle = '#fff'; c.beginPath(); c.arc((n ? 14 : -14) + Math.sin(rise * 8) * 4, -40 - rise * 22, 6 + rise * 6, 0, 7); c.fill();
+      c.restore();
+    }
+    for (const side of [-1, 1]) shape(c, '#3c4a63', (p) => { p.roundRect(side * 44 - 8, -14, 16, 9, 4); });
+    shape(c, '#e6263c', (p) => { p.roundRect(-38, -22, 76, 60, 10); });
+    const hop = Math.abs(Math.sin(t * 9)) * 4;   // kaynarken kapak zıplar
+    shape(c, '#c9d3e6', (p) => { p.ellipse(0, -24 - hop, 40, 8, 0, 0, 7); });
+    shape(c, '#3c4a63', (p) => { p.roundRect(-8, -36 - hop, 16, 8, 4); });
+  },
+  mikrofon(c, t) {
+    shape(c, '#3c4a63', (p) => { p.roundRect(-10, 28, 20, 22, 5); });
+    shape(c, '#c9d3e6', (p) => { p.arc(0, 0, 35, 0, 7); });
+    c.save(); c.beginPath(); c.arc(0, 0, 33, 0, 7); c.clip();
+    c.strokeStyle = '#9aa5b8'; c.lineWidth = 2;
+    c.beginPath(); for (let n = -40; n <= 40; n += 9) { c.moveTo(n, -40); c.lineTo(n + 40, 40); c.moveTo(n, 40); c.lineTo(n + 40, -40); } c.stroke();
+    c.restore();
+    shape(c, '#ff4fa0', (p) => { p.roundRect(-36, -4, 72, 8, 4); });
+    for (let n = 0; n < 3; n++) {   // şarkı söylerken çıkan ses halkaları
+      const wave = (t * 1.5 + n / 3) % 1;
+      c.save(); c.globalAlpha *= 1 - wave; c.strokeStyle = '#ff4fa0'; c.lineWidth = 3;
+      c.beginPath(); c.arc(0, 0, 40 + wave * 16, -0.9, -0.3); c.stroke();
+      c.restore();
+    }
+  },
+  kaykay(c, t) {
+    for (const [x, y] of [[-30, -34], [30, -34], [-30, 28], [30, 28]]) {   // dönen tekerlekler
+      shape(c, '#ffd21f', (p) => { p.arc(x, y, 10, 0, 7); });
+      c.strokeStyle = INK; c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(x + Math.cos(t * 12) * 8, y + Math.sin(t * 12) * 8); c.lineTo(x - Math.cos(t * 12) * 8, y - Math.sin(t * 12) * 8); c.stroke();
+    }
+    shape(c, '#16a34a', (p) => { p.roundRect(-26, -52, 52, 98, 26); });
+    c.fillStyle = '#ffe14d';
+    c.beginPath(); c.moveTo(-6, 30); c.lineTo(8, 22); c.lineTo(2, 30); c.lineTo(10, 30); c.lineTo(-4, 40); c.lineTo(0, 33); c.lineTo(-8, 33); c.fill();
+  },
+  yoyo(c, t) {
+    c.strokeStyle = INK; c.lineWidth = 2.5;   // ipi sallanır
+    c.beginPath(); c.moveTo(0, -30); c.quadraticCurveTo(Math.sin(t * 4) * 10, -46, 0, -58); c.stroke();
+    shape(c, '#fff', (p) => { p.arc(0, -58, 4, 0, 7); });
+    shape(c, '#ff3d4f', (p) => { p.arc(0, 2, 36, 0, 7); });
+    shape(c, '#ff8fa8', (p) => { p.arc(0, 2, 26, 0, 7); });
+    c.strokeStyle = '#fff'; c.lineWidth = 3;
+    for (let n = 0; n < 3; n++) { const a = t * 3 + n * 2.1; c.beginPath(); c.arc(0, 2, 31, a, a + 0.6); c.stroke(); }
+  },
+  sabun(c, t) {
+    shape(c, '#ff9fd0', (p) => { p.roundRect(-38, -24, 76, 58, 22); });
+    c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(-20, -15, 10, 4, -0.2, 0, 7); c.fill();
+    for (let n = 0; n < 4; n++) {   // yükselip patlayan köpükler
+      const rise = (t * 0.6 + n * 0.25) % 1, x = -30 + n * 20 + Math.sin(t * 3 + n) * 4, y = -26 - rise * 34;
+      c.save(); c.globalAlpha *= 1 - rise * 0.8;
+      c.fillStyle = 'rgba(200,240,255,.6)'; c.strokeStyle = '#4aa8ff'; c.lineWidth = 2;
+      c.beginPath(); c.arc(x, y, 4 + n % 2 * 3 + rise * 3, 0, 7); c.fill(); c.stroke();
+      c.restore();
+    }
+  },
   // ---------- Çocuğun tasarladıkları (t: animasyon zamanı) ----------
   roket(c, t) {
     const long = 60 + Math.sin(t * 30) * 5;
@@ -697,18 +826,51 @@ const BODIES = {
   },
 };
 
-/** @param t animasyon zamanı (saniye)  @param mood 'happy' | 'ouch'  @param stride koşarken adım (-1..1) */
+/** Kahramana özgü sabit bir sayı: göz kırpması ve sesi her kahramanda farklı olsun diye. */
+function heroSeed(hero) {
+  let seed = 0;
+  for (const letter of hero.id ?? hero.name) seed = (seed * 31 + letter.charCodeAt(0)) % 9973;
+  return seed;
+}
+
+/** Sevinen kahramanın çevresinde dönen yıldızlar. */
+function drawCheerStars(c, t) {
+  const colors = ['#ffd21f', '#ff4fa0', '#35c6b4', '#ff7a00'];
+  for (let n = 0; n < 4; n++) {
+    const a = t * 2.5 + n * Math.PI / 2, r = 7 + Math.sin(t * 8 + n) * 2;
+    const x = Math.cos(a) * 56, y = Math.sin(a) * 44 - 6;
+    shape(c, colors[n], (p) => {
+      for (let k = 0; k < 10; k++) {
+        const b = k * Math.PI / 5 - Math.PI / 2, d = k % 2 ? r * 0.45 : r;
+        p.lineTo(x + Math.cos(b) * d, y + Math.sin(b) * d);
+      }
+      p.closePath();
+    });
+  }
+}
+
+/** @param t animasyon zamanı (saniye)  @param mood 'happy' | 'ouch' | 'cheer'  @param stride koşarken adım (-1..1) */
 function drawHero(c, hero, x, y, size, t = 0, mood = 'happy', stride = 0) {
+  const seed = heroSeed(hero), cheer = mood === 'cheer';
   c.save();
   c.translate(x, y);
   c.scale(size / 100, size / 100);
+  if (cheer) {   // sevinçten zıplar ve sallanır
+    c.translate(0, -Math.abs(Math.sin(t * 9)) * 10);
+    c.rotate(Math.sin(t * 9) * 0.12);
+  }
   if (hero.photo) {
     c.rotate(stride * 0.08);
     drawPhoto(c, hero);
+    if (cheer) drawCheerStars(c, t);
     c.restore();
     return;
   }
   if (hero.fly) c.translate(0, -9 + Math.sin(t * 4) * 5);   // havada süzülür
+  else if (!stride) {   // dururken nefes alır: ayakları yerde kalır, gövdesi hafifçe uzayıp kısalır
+    const breath = Math.sin(t * 3 + seed) * 0.025;
+    c.translate(0, 45); c.scale(1 + breath, 1 - breath); c.translate(0, -45);
+  }
   // Pelerin
   const wave = Math.sin(t * 6) * 5;
   shape(c, hero.cape, (p) => {
@@ -724,19 +886,34 @@ function drawHero(c, hero, x, y, size, t = 0, mood = 'happy', stride = 0) {
   else { c.moveTo(-11, 32); c.lineTo(-12 + stride * 14, 45 - Math.max(0, stride) * 5); c.moveTo(11, 32); c.lineTo(12 - stride * 14, 45 + Math.min(0, stride) * 5); }
   c.stroke();
   BODIES[hero.id](c, t);
-  // Maske ve gözler
+  // Maske ve gözler: arada bir göz kırpar ve etrafa bakınır; sevinince gözleri gülümser (^^)
   shape(c, hero.mask, (p) => { p.roundRect(-25, -13, 50, 20, 10); });
+  const blink = t > 0 && mood === 'happy' && (t + seed % 7) % 3.4 < 0.14;
+  const look = Math.sin(t * 0.8 + seed) * 2.2;
+  c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineCap = 'round';   // beyaz çizgi her maske renginde görünür
   for (const side of [-1, 1]) {
     c.fillStyle = '#fff';
-    c.beginPath(); c.ellipse(side * 11, -3, 8, 7.5, 0, 0, 7); c.fill();
-    c.fillStyle = INK;
-    c.beginPath(); c.arc(side * 10, -2, 3.6, 0, 7); c.fill();
+    if (cheer) {
+      c.beginPath(); c.arc(side * 11, 1, 6, 1.15 * Math.PI, 1.85 * Math.PI); c.stroke();
+    } else if (blink) {
+      c.beginPath(); c.moveTo(side * 11 - 6, -3); c.lineTo(side * 11 + 6, -3); c.stroke();
+    } else {
+      c.beginPath(); c.ellipse(side * 11, -3, 8, 7.5, 0, 0, 7); c.fill();
+      c.fillStyle = INK;
+      c.beginPath(); c.arc(side * 10 + look, -2, 3.6, 0, 7); c.fill();
+    }
   }
   // Ağız
-  c.beginPath();
-  if (mood === 'ouch') c.arc(0, 21, 5, 0, 7);
-  else c.arc(0, 11, 9, 0.15 * Math.PI, 0.85 * Math.PI);
-  c.strokeStyle = INK; c.lineWidth = 3.5; c.stroke();
+  if (cheer) {   // kocaman açık gülüş
+    shape(c, '#c4314b', (p) => { p.arc(0, 11, 11, 0, Math.PI); p.closePath(); });
+    c.fillStyle = '#ff8fa8'; c.beginPath(); c.ellipse(0, 18, 5, 3, 0, 0, 7); c.fill();
+  } else {
+    c.beginPath();
+    if (mood === 'ouch') c.arc(0, 21, 5, 0, 7);
+    else c.arc(0, 11, 9, 0.15 * Math.PI, 0.85 * Math.PI);
+    c.strokeStyle = INK; c.lineWidth = 3.5; c.stroke();
+  }
+  if (cheer) drawCheerStars(c, t);
   c.restore();
 }
 

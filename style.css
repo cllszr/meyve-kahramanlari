@@ -61,6 +61,12 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 #playRun { background: #7a2fd0; }
 #playMatch { background: #0b7a38; }
 #playDuo { background: #1d5fd6; }
+#playRace { background: #b84300; }
+@media (max-width: 520px) {
+  #modes { gap: 5px; }
+  #modes .big { padding: 8px 0; font-size: 16px; border-width: 3px; }
+  #modes span { font-size: 1.6em; }
+}
 #pick { background: rgba(255, 255, 255, .85); }
 #levels { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #levels button { padding: 8px 16px; border-radius: 20px; background: #fff; color: #1b2a59; border: 3px solid #1b2a59; font-weight: bold; font-size: 17px; }
