@@ -229,6 +229,7 @@ function closeNet() {
   clearTimeout(old.timer);
   setTimeout(() => { closePipes(old); old.peer?.destroy(); }, old.pipe ? 300 : 0);   // "bye" yola çıksın
   if (old.playing) resize();   // kendi ekran boyuna dön
+  forgetVoices();
   updateVoice();
 }
 

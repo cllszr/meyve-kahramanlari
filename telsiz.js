@@ -10,11 +10,22 @@ const VOICE = {
   late: 1500,     // son parçadan bu kadar sonra eksik parça varsa yerine sessizlik konup çalınır
   idle: 20,       // bu kadar saniye konuşulmazsa mikrofon kapanır
 };
-let mic = null, micAsk = null, heard = { id: -1, parts: [] }, voiceOff = false, voiceCount = 0;
+let mic = null, micAsk = null, voiceOff = false, voiceCount = 0;
+
+const heard = new Map();     // konuşan (4 kişilik odadaki yeri; 2 kişilikte 0) -> gelen ses parçaları
+const talkers = new Set();   // şu anda sesi çalanlar
+
+const voiceRoom = () => Boolean(net?.playing || sahaNet?.playing);
+/** Ses mesajını odadakilere gönderir. 4 kişilik odada katılanın sesini odayı kuran diğerlerine iletir (sahanet.js). */
+function voiceSend(data) {
+  if (net?.playing) netSend(data);
+  else if (sahaNet?.playing) for (const link of sahaNet.links) sahaSend(link, data);
+}
 
 function updateVoice() {
-  const show = Boolean(net?.playing) && state !== 'menu';
+  const show = voiceRoom() && state !== 'menu';
   $('voice').hidden = !show;
+  document.body.classList.toggle('sahaVoice', show && Boolean(sahaNet?.playing));   // sahada düğmelerin yeri başka
   if (!show && mic) closeMic();
   $('hear').textContent = voiceOff ? '🔇' : '🔊';
 }
@@ -46,7 +57,7 @@ function closeMic() {
 }
 
 async function startTalk() {
-  if (!net?.playing || mic?.recording) return;
+  if (!voiceRoom() || mic?.recording) return;
   if (!mic) {
     // İlk dokunuşta tarayıcı izin sorar; parmak o sırada kalkmış olur, bu yüzden kayıt bir sonraki basışta başlar.
     micAsk ??= openMic().then(() => talkHint('Hazır! 🎤 Basılı tut, konuş'), () => talkHint('Mikrofona izin verilmedi 🙁')).finally(() => { micAsk = null; });
@@ -70,7 +81,7 @@ function stopTalk() {
   if (samples.length < audio.sampleRate * VOICE.shortest) return;
   const text = encodeVoice(samples, audio.sampleRate);
   const id = ++voiceCount, of = Math.ceil(text.length / VOICE.piece);
-  for (let n = 0; n < of; n++) setTimeout(() => netSend({ t: 'voice', id, n, of, data: text.slice(n * VOICE.piece, (n + 1) * VOICE.piece) }), n * VOICE.gap);
+  for (let n = 0; n < of; n++) setTimeout(() => voiceSend({ t: 'voice', id, n, of, data: text.slice(n * VOICE.piece, (n + 1) * VOICE.piece) }), n * VOICE.gap);
   burst(W / 2, H * 0.3, '#3d8bff', '📨 Sesin gitti!');
 }
 function talkHint(text) {
@@ -110,24 +121,34 @@ function fromMuLaw(byte) {
   return (byte & 0x80 ? -level : level) / 32768;
 }
 
-/** Arkadaşın sesi parça parça gelir; hepsi gelince çalınır. */
-function hearVoice(data) {
+const goodVoice = ({ id, n, of, data }) => Number.isInteger(id) && Number.isInteger(of) && of >= 1 && of <= 24 && Number.isInteger(n) && n >= 0 && n < of
+  && typeof data === 'string' && data.length <= VOICE.piece && /^[A-Za-z0-9+/=]*$/.test(data);
+
+/** Arkadaşın sesi parça parça gelir; hepsi gelince çalınır. from: 4 kişilik odada konuşanın yeri. */
+function hearVoice(data, from = 0) {
+  if (!goodVoice(data)) return;
   const { id, n, of, data: text } = data;
-  if (!Number.isInteger(id) || !Number.isInteger(of) || of < 1 || of > 24 || !Number.isInteger(n) || n < 0 || n >= of) return;
-  if (typeof text !== 'string' || text.length > VOICE.piece || !/^[A-Za-z0-9+/=]*$/.test(text)) return;
-  if (id !== heard.id) {
-    if (heard.parts.length) finishVoice();   // yarım kalan önceki ses de çalınsın
-    heard = { id, of, parts: [] };
+  let voice = heard.get(from);
+  if (voice?.id !== id) {
+    if (voice?.parts.length) finishVoice(from);   // yarım kalan önceki ses de çalınsın
+    heard.set(from, voice = { id, of, parts: [] });
   }
-  heard.parts[n] = text;
-  clearTimeout(heard.timer);
-  if (heard.parts.filter((part) => part !== undefined).length < heard.of) heard.timer = setTimeout(finishVoice, VOICE.late);
-  else finishVoice();
+  if (voice.done) return;   // geç kalan parça
+  voice.parts[n] = text;
+  clearTimeout(voice.timer);
+  if (voice.parts.filter((part) => part !== undefined).length < voice.of) voice.timer = setTimeout(finishVoice, VOICE.late, from);
+  else finishVoice(from);
 }
-function finishVoice() {
-  const { parts, of } = heard;
-  clearTimeout(heard.timer);
-  heard = { id: heard.id, parts: [] };
+function forgetVoices() {
+  for (const voice of heard.values()) clearTimeout(voice.timer);
+  heard.clear();
+  talkers.clear();
+}
+function finishVoice(from) {
+  const voice = heard.get(from), { parts, of } = voice;
+  clearTimeout(voice.timer);
+  voice.parts = [];
+  voice.done = true;
   if (voiceOff || save.muted || !parts.length) return;
   // Kaybolan parçanın yerine sessizlik (µ-law'da 0xff) konur.
   const pieces = [];
@@ -136,9 +157,9 @@ function finishVoice() {
   }
   const bytes = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
   pieces.reduce((at, piece) => { bytes.set(piece, at); return at + piece.length; }, 0);
-  playVoice(bytes);
+  playVoice(bytes, from);
 }
-function playVoice(bytes) {
+function playVoice(bytes, from = 0) {
   if (bytes.length < 100 || bytes.length > VOICE.rate * (VOICE.longest + 1)) return;
   audio ??= new AudioContext();
   audio.resume();
@@ -152,8 +173,9 @@ function playVoice(bytes) {
   sound.connect(volume).connect(audio.destination);
   sound.start();
   $('hear').classList.add('on');
-  sound.onended = () => $('hear').classList.remove('on');
-  if (state === 'play') burst(W / 2, H * 0.22, '#3d8bff', '🔊 Arkadaşın konuşuyor');
+  talkers.add(from);
+  sound.onended = () => { talkers.delete(from); if (!talkers.size) $('hear').classList.remove('on'); };
+  if (state === 'play' && !sahaNet?.playing) burst(W / 2, H * 0.22, '#3d8bff', '🔊 Arkadaşın konuşuyor');
 }
 
 function setupVoice() {

@@ -2,10 +2,10 @@
 // Odayı kuran (host) maçı yönetir: fiziği hesaplar, bilgisayar oyuncularını oynatır, sahanın durumunu herkese gönderir.
 // Katılanlar yalnızca joystick yönünü ve ŞUT/PAS basışlarını gönderir; kendi oyuncularını beklemeden yürütür,
 // gelen durumla düzeltir. Her katılanla ayrı bir bağlantı vardır (önce doğrudan, olmazsa aktarma.js).
-// Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası ve sayılar. Gelen her sayı sınırlanır.
+// Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası, sayılar ve telsizin sesi (telsiz.js). Gelen her sayı sınırlanır.
 // Oda kodu ekranı ve bağlantı ayarları online.js ile ortaktır (ONLINE, PEER_OPTIONS, showCode, showOnline).
 const SAHANET = {
-  version: 3,          // mesajların biçimi değişirse artır
+  version: 4,          // mesajların biçimi değişirse artır
   max: 4,              // odadaki en çok kişi
   rate: 1 / 30,        // durum kaç saniyede bir gönderilir
   relayRate: 1 / 20,   // yedek yolda daha seyrek
@@ -29,6 +29,8 @@ function closeSahaNet() {
   if (!sahaNet) return;
   const old = sahaNet;
   sahaNet = null;
+  forgetVoices();
+  updateVoice();
   clearTimeout(old.timer);
   for (const link of old.links) {
     sahaSend(link, { t: 'bye' });
@@ -220,6 +222,11 @@ function hostReceive(link, data) {
     return showLobby();
   }
   if (link.slot < 0) return;
+  if (data.t === 'voice' && my.playing && goodVoice(data)) {   // telsiz: diğerlerine de ilet
+    const { id, n, of, data: text } = data;
+    for (const other of my.links) if (other !== link && other.slot >= 0) sahaSend(other, { t: 'voice', id, n, of, data: text, from: link.slot });
+    return hearVoice(data, link.slot);
+  }
   if (data.t === 'side' && !my.playing) return switchSide(link.slot);
   if (data.t === 'in' && my.playing && pitch) {
     const player = pitch.players.find((p) => p.owner === link.slot && p.ctl === 'remote');
@@ -264,6 +271,7 @@ function guestReceive(data) {
     return beginSaha();
   }
   if (!my.playing || !pitch) return;
+  if (data.t === 'voice') return hearVoice(data, Number.isInteger(data.from) && data.from > 0 && data.from < 8 ? data.from : 0);
   if (data.t === 's') readSahaState(data);
   if (data.t === 'end' && (state === 'play' || state === 'pause')) {
     const sc = Array.isArray(data.sc) ? data.sc : [];

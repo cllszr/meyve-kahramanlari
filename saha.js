@@ -40,24 +40,38 @@ const sahaTilt = () => H > W;   // dikey ekranda saha döner
 const fieldOf = () => pitch.field;
 const humanCtl = (p) => p.ctl === 'me' || p.ctl === 'remote';
 
-// Üstte tabelaya, dikeyde altta ŞUT ve PAS'a kalan yer. Ekrandan ölçülür: çentikli telefonlarda tabela daha aşağıdadır.
-let sahaRoom = { top: 64, bottom: 96 };
+// Tabelaya ve düğmelere kalan yer (ekrandan ölçülür: çentikli telefonlarda tabela daha aşağıdadır).
+// Yatayda düğmeler sahayı kapatmaz: ya sağda üst üste dururlar (column) ya da kareye yakın ekranda sahanın altında.
+let sahaRoom = { key: '', top: 64, bottom: 96, column: null };
 function measureSaha() {
-  if ($('hud').hidden || $('pass').hidden) return;   // mola ve sonuç ekranında son ölçü kalır
-  const low = (id) => $(id).getBoundingClientRect().bottom;
+  const key = [W, H, pitch.fieldKey, Math.floor(time)].join();   // saniyede bir yeter
+  if ($('hud').hidden || $('pass').hidden || key === sahaRoom.key) return;   // mola ve sonuç ekranında son ölçü kalır
+  const low = (id) => $(id).getBoundingClientRect().bottom, column = (on) => document.body.classList.toggle('column', on);
+  column(false);
   // Dikeyde kale ortada, düğmeler köşededir: yalnızca tabelanın altı boş kalsa yeter.
-  sahaRoom = {
-    top: (sahaTilt() ? low('progress') : Math.max(low('progress'), low('pause'))) + 6,
-    bottom: sahaTilt() ? window.innerHeight - $('pass').offsetTop : 0,
-  };
+  if (sahaTilt()) { sahaRoom = { key, top: low('progress') + 6, bottom: H - $('pass').offsetTop + 12, column: null }; return; }
+  const top = Math.max(low('progress'), low('pause')) + 6;
+  const under = { key, top, bottom: H - $('kick').offsetTop, column: null };
+  column(true);
+  const beside = { key, top, bottom: 0, column: { left: $('kick').offsetLeft - 6, top: $('pass').offsetTop - 6 } };
+  const scale = (room) => { sahaRoom = room; return sahaView().k; };
+  if (scale(under) > scale(beside)) { sahaRoom = under; column(false); }
 }
 
 /** Saha birimini ekrana çeviren ölçek ve konum. */
 function sahaView() {
-  const { w, h, pad } = fieldOf(), tilt = sahaTilt(), { top, bottom } = sahaRoom;
-  const fw = w + (fieldOf().depth + 8) * 2, fh = h + pad * 2;
-  const k = tilt ? Math.min(W / fh, (H - top - bottom) / fw) : Math.min(W / fw, (H - top) / fh);
-  return { tilt, flip: pitch.mySide === 1, k, x: W / 2, y: top + (H - top - bottom) / 2 };
+  const { w, h, pad, goal, depth } = fieldOf(), tilt = sahaTilt(), { top, bottom, column } = sahaRoom;
+  const net = depth + 8, fw = w + net * 2, fh = h + pad * 2, y = top + (H - top - bottom) / 2;
+  let x = W / 2, k = tilt ? Math.min(W / fh, (H - top - bottom) / fw) : Math.min(W / fw, (H - top - bottom) / fh);
+  if (column && !tilt) {
+    // Sahanın sağ çizgisi düğmelerin solunda biter; kale ağı düğmelerin üstünde kalıyorsa sağa taşabilir.
+    const tall = (H - top) / fh;
+    let right = w / 2;
+    k = Math.min(tall, column.left / (w + net));
+    if (y + (goal / 2) * k > column.top) { right += net; k = Math.min(tall, column.left / fw); }
+    x = Math.min(W / 2, column.left - right * k);
+  }
+  return { tilt, flip: pitch.mySide === 1, k, x, y };
 }
 function toScreen(x, y) {
   const v = sahaView(), { w, h } = fieldOf();
@@ -437,6 +451,7 @@ function drawDisc(p, k) {
   ctx.restore();
   ctx.strokeStyle = p.kicking > 0 ? '#fff' : INK; ctx.lineWidth = Math.max(3, r * 0.14);
   ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke();
+  if (talkers.has(p.owner)) drawText('🎤', s.x, s.y - r * 1.9, Math.max(22, r * 1.3), '#fff');   // telsizde konuşuyor
 }
 
 const stickSize = () => Math.max(50, Math.min(W, H) * 0.12);

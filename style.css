@@ -118,6 +118,11 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 }
 #pass span { display: block; font-size: 26px; }
 #pass:active { background: #9be37a; transform: scale(.94); }
+/* Yatayda düğmeler sahanın sağında üst üste durur (saha.js: measureSaha) */
+.column #kick { width: 88px; height: 88px; right: calc(10px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); font-size: 18px; }
+.column #kick span { font-size: 28px; }
+.column #pass { width: 72px; height: 72px; right: calc(18px + env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); font-size: 15px; }
+.column #pass span { font-size: 22px; }
 /* Saha: ayar ekranı ve online oda */
 #sahaSetup { background: linear-gradient(160deg, rgba(200, 245, 200, .95), rgba(210, 235, 255, .95)); }
 .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
@@ -166,6 +171,15 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 #talk.on { background: #ff3d4f; color: #fff; animation: talk .6s ease-in-out infinite alternate; }
 #hear { width: 48px; height: 48px; border-radius: 50%; background: #fff; border: 3px solid #1b2a59; font-size: 22px; padding: 0; }
 #hear.on { background: #bfe6ff; animation: talk .4s ease-in-out infinite alternate; }
+/* 4 kişilik sahada telsiz solda, düğmeler sağdadır; yatayda sahanın üstünde, tabelanın yanında */
+.sahaVoice #voice { right: auto; left: calc(12px + env(safe-area-inset-left)); }
+.sahaVoice #talk { width: 78px; height: 78px; font-size: 12px; }
+.sahaVoice #talk span { font-size: 26px; }
+.sahaVoice #hear { order: 1; width: 42px; height: 42px; }
+.sahaVoice.column #voice { left: auto; right: 134px; top: calc(3px + env(safe-area-inset-top)); bottom: auto; align-items: center; }
+.sahaVoice.column #talk { width: auto; height: 46px; padding: 0 12px; border-radius: 23px; font-size: 14px; }
+.sahaVoice.column #talk span { display: inline; font-size: 20px; margin-right: 4px; }
+.sahaVoice.column #progress { max-width: 28vw; }
 @keyframes talk { to { transform: scale(1.1); } }
 
 /* Günlük hediye ve kısa bildirim */
