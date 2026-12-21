@@ -4,13 +4,12 @@
 // Uzunluklar saha birimidir; saha ekrana sığdırılır. Dikey ekranda döner, kırmızı takımdakiler için ters çevrilir:
 // herkes kendi kalesini altta (yatayda solda) görür. Online oyun sahanet.js içindedir.
 const SAHA = {
-  // player, ball: yarıçaplar. margin: oyuncular çizginin bu kadar dışına çıkabilir. pad: çizginin dışında ekranda görünen yer.
+  // depth: kale ağının derinliği. player, ball: yarıçaplar. margin: oyuncular çizginin bu kadar dışına çıkabilir. pad: çizginin dışında ekranda görünen yer.
   // pace: hız, şut ve pas bu kadar katına çıkar (büyük sahada koşmak uzun sürmesin).
   fields: {
-    kucuk: { name: 'Küçük saha', w: 1000, h: 560, goal: 190, player: 30, ball: 15, margin: 70, pad: 30, pace: 1 },
-    buyuk: { name: 'Büyük saha', w: 1600, h: 900, goal: 280, player: 40, ball: 20, margin: 44, pad: 44, pace: 1.15 },
+    kucuk: { name: 'Küçük saha', w: 1000, h: 560, goal: 190, depth: 52, player: 30, ball: 13.5, margin: 70, pad: 30, pace: 1 },
+    buyuk: { name: 'Büyük saha', w: 1600, h: 900, goal: 340, depth: 64, player: 40, ball: 18, margin: 44, pad: 44, pace: 1.15 },
   },
-  goalDepth: 52,         // kale ağının derinliği
   speed: 270,            // oyuncunun en yüksek hızı (saniyede birim)
   grip: 10,              // oyuncu ne kadar çabuk hızlanıp durur ve döner
   kick: 640,             // şutun topa kattığı hız
@@ -56,7 +55,7 @@ function measureSaha() {
 /** Saha birimini ekrana çeviren ölçek ve konum. */
 function sahaView() {
   const { w, h, pad } = fieldOf(), tilt = sahaTilt(), { top, bottom } = sahaRoom;
-  const fw = w + (SAHA.goalDepth + 8) * 2, fh = h + pad * 2;
+  const fw = w + (fieldOf().depth + 8) * 2, fh = h + pad * 2;
   const k = tilt ? Math.min(W / fh, (H - top - bottom) / fw) : Math.min(W / fw, (H - top) / fh);
   return { tilt, flip: pitch.mySide === 1, k, x: W / 2, y: top + (H - top - bottom) / 2 };
 }
@@ -334,7 +333,7 @@ function bounce(a, b, spring) {
 
 /** Top çizgilerden seker; yalnızca kale ağzından içeri girebilir. */
 function keepBallIn(ball) {
-  const { w, h, goal } = fieldOf(), r = ball.r, g = goal / 2, mid = h / 2, depth = SAHA.goalDepth;
+  const { w, h, goal } = fieldOf(), r = ball.r, g = goal / 2, mid = h / 2, depth = fieldOf().depth;
   if (ball.x < 0 || ball.x > w) {   // kalenin içinde: ağ duvarları
     const back = ball.x < 0 ? -depth + r : w + depth - r;
     if (ball.x < 0 ? ball.x < back : ball.x > back) { ball.x = back; ball.vx *= -0.3; }
@@ -349,10 +348,10 @@ function keepBallIn(ball) {
   if (!inMouth && ball.x > w - r) { ball.x = w - r; ball.vx = -Math.abs(ball.vx) * 0.75; }
 }
 
-/** Top kale çizgisini geçince gol (side 0: mavi attı). Online'da yalnızca odayı kuran sayar. */
+/** Topun çoğu kale çizgisini geçince gol (dev top da ağa sığmalı) (side 0: mavi attı). Online'da yalnızca odayı kuran sayar. */
 function sahaGoal() {
   const { ball, score, field } = pitch;
-  const side = ball.x > field.w + ball.r ? 0 : ball.x < -ball.r ? 1 : -1;
+  const over = ball.r * 0.5, side = ball.x > field.w + over ? 0 : ball.x < -over ? 1 : -1;
   if (side < 0) return;
   score[side]++;
   pitch.scoredBy = side;
@@ -364,7 +363,7 @@ function sahaGoal() {
 // ---------- ÇİZİM ----------
 function drawSaha() {
   measureSaha();
-  const v = sahaView(), { w, h, goal } = fieldOf(), g = goal / 2, mid = h / 2, depth = SAHA.goalDepth;
+  const v = sahaView(), { w, h, goal } = fieldOf(), g = goal / 2, mid = h / 2, depth = fieldOf().depth;
   ctx.fillStyle = '#3f8a3a';
   ctx.fillRect(-W, -H, W * 3, H * 3);
   ctx.save();
