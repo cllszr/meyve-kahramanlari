@@ -66,7 +66,7 @@ const TWIST_ORDER = {
   match: ['balon', 'ay', 'devtop', 'buz', 'ruzgar'],
   race: ['yagmur', 'altin', 'karanlik', 'roket', 'ruzgar'],
   fly: ['altin', 'ruzgar', 'dev', 'karanlik', 'firtina'],
-  saha: ['devtop', 'ruzgar'],
+  saha: ['ruzgar', ''],   // bir rüzgârlı, bir sade; topun boyu hep aynı
 };
 const FRUITS = ['🍎', '🍌', '🍓', '🍇', '🍊', '🍉', '🍒', '🍐', '🍑', '🥝'];
 

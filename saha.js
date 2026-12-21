@@ -7,8 +7,8 @@ const SAHA = {
   // depth: kale ağının derinliği. player, ball: yarıçaplar. margin: oyuncular çizginin bu kadar dışına çıkabilir. pad: çizginin dışında ekranda görünen yer.
   // pace: hız, şut ve pas bu kadar katına çıkar (büyük sahada koşmak uzun sürmesin).
   fields: {
-    kucuk: { name: 'Küçük saha', w: 1000, h: 560, goal: 190, depth: 52, player: 30, ball: 13.5, margin: 70, pad: 30, pace: 1 },
-    buyuk: { name: 'Büyük saha', w: 1600, h: 900, goal: 340, depth: 64, player: 40, ball: 18, margin: 44, pad: 44, pace: 1.15 },
+    kucuk: { name: 'Küçük saha', w: 1000, h: 560, goal: 190, depth: 52, player: 30, ball: 20, margin: 70, pad: 30, pace: 1 },
+    buyuk: { name: 'Büyük saha', w: 1600, h: 900, goal: 340, depth: 64, player: 40, ball: 26, margin: 44, pad: 44, pace: 1.15 },
   },
   speed: 270,            // oyuncunun en yüksek hızı (saniyede birim)
   grip: 10,              // oyuncu ne kadar çabuk hızlanıp durur ve döner
@@ -41,28 +41,36 @@ const fieldOf = () => pitch.field;
 const humanCtl = (p) => p.ctl === 'me' || p.ctl === 'remote';
 
 // Tabelaya ve düğmelere kalan yer (ekrandan ölçülür: çentikli telefonlarda tabela daha aşağıdadır).
-// Yatayda düğmeler sahayı kapatmaz: ya sağda üst üste dururlar (column) ya da kareye yakın ekranda sahanın altında.
-let sahaRoom = { key: '', top: 64, bottom: 96, column: null };
+// Yatayda düğmeler sahayı kapatmaz. Üç düzen denenir, saha en büyük hangisinde çıkıyorsa o seçilir:
+// büyük düğmeler altta (kareye yakın ekran), "low": ince düğmeler en altta yan yana, saha yukarıda (kısa ekran),
+// "column": düğmeler sağda üst üste (çok uzun ve dar telefon; yalnızca belirgin büyük olursa).
+let sahaRoom = { key: '', top: 64, bottom: 96, column: null, half: Infinity };
 function measureSaha() {
   const key = [W, H, pitch.fieldKey, Math.floor(time)].join();   // saniyede bir yeter
   if ($('hud').hidden || $('pass').hidden || key === sahaRoom.key) return;   // mola ve sonuç ekranında son ölçü kalır
-  const low = (id) => $(id).getBoundingClientRect().bottom, column = (on) => document.body.classList.toggle('column', on);
-  column(false);
+  const low = (id) => $(id).getBoundingClientRect().bottom;
+  const layout = (name) => { for (const other of ['low', 'column']) document.body.classList.toggle(other, other === name); };
+  const room = { key, top: 0, bottom: 0, column: null, half: Infinity };
+  const scale = (one) => { sahaRoom = one; return sahaView().k; };
+  layout('');
   // Dikeyde kale ortada, düğmeler köşededir: yalnızca tabelanın altı boş kalsa yeter.
-  if (sahaTilt()) { sahaRoom = { key, top: low('progress') + 6, bottom: H - $('pass').offsetTop + 12, column: null }; return; }
-  const top = Math.max(low('progress'), low('pause')) + 6;
-  const under = { key, top, bottom: H - $('kick').offsetTop, column: null };
-  column(true);
-  const beside = { key, top, bottom: 0, column: { left: $('kick').offsetLeft - 6, top: $('pass').offsetTop - 6 } };
-  const scale = (room) => { sahaRoom = room; return sahaView().k; };
-  if (scale(under) > scale(beside)) { sahaRoom = under; column(false); }
+  if (sahaTilt()) { sahaRoom = { ...room, top: low('progress') + 6, bottom: H - $('pass').offsetTop + 12 }; return; }
+  const under = { ...room, top: Math.max(low('progress'), low('pause')) + 6, bottom: H - $('kick').offsetTop };
+  layout('low');   // duraklat ve ses sağ köşede üst üste: sahanın çizgisi onların solunda biter
+  const flat = { ...room, top: low('progress') + 2, bottom: H - $('kick').offsetTop, half: $('pause').getBoundingClientRect().left - 4 - W / 2 };
+  layout('column');
+  const beside = { ...room, top: under.top, column: { left: $('kick').offsetLeft - 6, top: $('pass').offsetTop - 6 } };
+  const sizes = [[scale(under) * 1.02, under, ''], [scale(flat), flat, 'low'], [scale(beside) / 1.08, beside, 'column']];
+  const [, best, name] = sizes.sort((a, b) => b[0] - a[0])[0];
+  sahaRoom = best;
+  layout(name);
 }
 
 /** Saha birimini ekrana çeviren ölçek ve konum. */
 function sahaView() {
-  const { w, h, pad, goal, depth } = fieldOf(), tilt = sahaTilt(), { top, bottom, column } = sahaRoom;
+  const { w, h, pad, goal, depth } = fieldOf(), tilt = sahaTilt(), { top, bottom, column, half } = sahaRoom;
   const net = depth + 8, fw = w + net * 2, fh = h + pad * 2, y = top + (H - top - bottom) / 2;
-  let x = W / 2, k = tilt ? Math.min(W / fh, (H - top - bottom) / fw) : Math.min(W / fw, (H - top - bottom) / fh);
+  let x = W / 2, k = tilt ? Math.min(W / fh, (H - top - bottom) / fw) : Math.min(W / fw, (H - top - bottom) / fh, half / (w / 2));
   if (column && !tilt) {
     // Sahanın sağ çizgisi düğmelerin solunda biter; kale ağı düğmelerin üstünde kalıyorsa sağa taşabilir.
     const tall = (H - top) / fh;
@@ -105,14 +113,13 @@ const pickHero = (list) => list.splice(Math.floor(Math.random() * list.length), 
 
 function buildPitch(fieldKey, lineup, mySide) {
   const field = SAHA.fields[fieldKey] ?? SAHA.fields.kucuk;
-  const big = twist() === 'devtop' ? 1.6 : 1;
   const g = field.goal / 2, mid = field.h / 2;
   pitch = {
     field,
     fieldKey: SAHA.fields[fieldKey] ? fieldKey : 'kucuk',
     mySide,
     players: lineup.map((p) => ({ ...p, x: 0, y: 0, vx: 0, vy: 0, r: field.player, inv: 0.5, wait: 0, kicking: 0, input: { x: 0, y: 0 }, held: false, kickIn: 0, passIn: 0 })),
-    ball: { x: 0, y: 0, vx: 0, vy: 0, r: field.ball * big, inv: big > 1 ? 0.7 : 1 },
+    ball: { x: 0, y: 0, vx: 0, vy: 0, r: field.ball, inv: 1 },
     posts: [[0, mid - g], [0, mid + g], [field.w, mid - g], [field.w, mid + g]].map(([x, y]) => ({ x, y, r: 8, inv: 0, vx: 0, vy: 0 })),
     score: [0, 0],
     pause: 0,
@@ -362,7 +369,7 @@ function keepBallIn(ball) {
   if (!inMouth && ball.x > w - r) { ball.x = w - r; ball.vx = -Math.abs(ball.vx) * 0.75; }
 }
 
-/** Topun çoğu kale çizgisini geçince gol (dev top da ağa sığmalı) (side 0: mavi attı). Online'da yalnızca odayı kuran sayar. */
+/** Topun çoğu kale çizgisini geçince gol (side 0: mavi attı). Online'da yalnızca odayı kuran sayar. */
 function sahaGoal() {
   const { ball, score, field } = pitch;
   const over = ball.r * 0.5, side = ball.x > field.w + over ? 0 : ball.x < -over ? 1 : -1;

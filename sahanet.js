@@ -5,7 +5,7 @@
 // Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası, sayılar ve telsizin sesi (telsiz.js). Gelen her sayı sınırlanır.
 // Oda kodu ekranı ve bağlantı ayarları online.js ile ortaktır (ONLINE, PEER_OPTIONS, showCode, showOnline).
 const SAHANET = {
-  version: 4,          // mesajların biçimi değişirse artır
+  version: 5,          // mesajların biçimi değişirse artır
   max: 4,              // odadaki en çok kişi
   rate: 1 / 30,        // durum kaç saniyede bir gönderilir
   relayRate: 1 / 20,   // yedek yolda daha seyrek

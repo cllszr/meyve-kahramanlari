@@ -118,6 +118,13 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 }
 #pass span { display: block; font-size: 26px; }
 #pass:active { background: #9be37a; transform: scale(.94); }
+/* Kısa yatay ekran (katlanır telefonun dış ekranı): ince düğmeler en altta yan yana, duraklat ve ses sağ köşede üst üste */
+.low #kick, .low #pass { bottom: calc(6px + env(safe-area-inset-bottom)); width: 136px; height: 58px; border-radius: 29px; font-size: 20px; }
+.low #kick { right: calc(12px + env(safe-area-inset-right)); }
+.low #pass { right: calc(158px + env(safe-area-inset-right)); }
+.low #kick span, .low #pass span { display: inline; font-size: 26px; margin-right: 6px; vertical-align: middle; }
+.low #hud.saha { left: 74px; justify-content: center; }
+.low #hud.saha #pause { position: fixed; right: 12px; top: calc(56px + env(safe-area-inset-top)); }
 /* Yatayda düğmeler sahanın sağında üst üste durur (saha.js: measureSaha) */
 .column #kick { width: 88px; height: 88px; right: calc(10px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); font-size: 18px; }
 .column #kick span { font-size: 28px; }
@@ -180,6 +187,9 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 .sahaVoice.column #talk { width: auto; height: 46px; padding: 0 12px; border-radius: 23px; font-size: 14px; }
 .sahaVoice.column #talk span { display: inline; font-size: 20px; margin-right: 4px; }
 .sahaVoice.column #progress { max-width: 28vw; }
+.sahaVoice.low #voice { bottom: calc(6px + env(safe-area-inset-bottom)); align-items: center; }
+.sahaVoice.low #talk { width: auto; height: 58px; padding: 0 14px; border-radius: 29px; font-size: 15px; }
+.sahaVoice.low #talk span { display: inline; font-size: 22px; margin-right: 4px; }
 @keyframes talk { to { transform: scale(1.1); } }
 
 /* Günlük hediye ve kısa bildirim */
