@@ -74,9 +74,10 @@ const canvas = $('game');
 const ctx = canvas.getContext('2d');
 
 // ---------- KAYIT (rekor ve açılan kahramanlar bu cihazda saklanır) ----------
-const save = { best: 0, unlocked: 1, hero: 0, muted: false, difficulty: 1, duo: [0, 1], car: 0, stars: 0, bought: [], giftDay: '', giftCount: 0, streak: 0 };
+const save = { best: 0, unlocked: 1, hero: 0, muted: false, difficulty: 1, duo: [0, 1], car: 0, stars: 0, bought: [], giftDay: '', giftCount: 0, streak: 0, reached: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem('meyve-kahramanlari'))); } catch { /* kayıt yok */ }
 if (!Array.isArray(save.bought)) save.bought = [];
+if (typeof save.reached !== 'object' || !save.reached) save.reached = {};   // her modda ulaşılan bölüm
 function store() {
   try { localStorage.setItem('meyve-kahramanlari', JSON.stringify(save)); } catch { /* gizli sekme */ }
 }
@@ -586,7 +587,7 @@ function winLevel() {
     hero,
     mood: 'cheer',
     stars,
-    action: () => { level++; startLevel(); },
+    action: () => { level++; keepLevel(); startLevel(); },
   });
   setTimeout(() => heroVoice(hero), 1000);   // zafer müziğinden sonra kahraman kendi sesiyle sevinir
 }
@@ -940,10 +941,17 @@ function openPick(n) {
   $('pick').scrollTop = 0;
 }
 
+/** Tek kişilik oyunda ulaşılan bölümü kaydeder; kahraman değişince veya menüye dönünce kaybolmaz. */
+function keepLevel() {
+  if (duo || net) return;
+  save.reached[mode] = Math.max(save.reached[mode] ?? 1, level);
+  store();
+}
+
 function play(newMode, twoPlayers = false) {
   mode = newMode;
   duo = twoPlayers;
-  level = 1;
+  level = duo ? 1 : save.reached[mode] ?? 1;   // kaldığı bölümden devam; iki kişilik maç baştan
   total = 0;
   SOUNDS.power();
   startLevel();
