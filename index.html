@@ -22,6 +22,7 @@
 
   <button id="duck" hidden><span>⬇</span>EĞİL</button>
   <button id="kick" hidden><span>⚽</span>ŞUT</button>
+  <button id="pass" hidden><span>👟</span>PAS</button>
 
   <button id="sound" aria-label="Sesi aç veya kapat">🔊</button>
 
@@ -90,7 +91,22 @@
       <small>Oda kurunca veya koda girince oyun internete bağlanır. Kodu yalnızca tanıdığınız biriyle paylaşın.</small>
     </div>
     <div id="onlineKeys"></div>
+    <div id="sahaSlots" hidden></div>
+    <button id="sahaStart" class="big" hidden>▶ BAŞLAT</button>
     <button id="onlineBack" class="small">⬅ Geri</button>
+  </section>
+
+  <section id="sahaSetup" class="screen" hidden>
+    <h1>🥅 SAHA</h1>
+    <p>Takımlar kaç kişi?</p>
+    <div id="sahaTeams" class="choices"><button data-team="1">👤 1'e 1</button><button data-team="2">👥 2'ye 2</button></div>
+    <p>Hangi saha?</p>
+    <div id="sahaFields" class="choices"><button data-field="kucuk">⚽ Küçük saha</button><button data-field="buyuk">🏟️ Büyük saha</button></div>
+    <button id="sahaPlay" class="big">▶ OYNA</button>
+    <p>🌍 Arkadaşlarla online (4 kişiye kadar)</p>
+    <div class="choices"><button id="sahaMake">🏠 Oda kur</button><button id="sahaEnter">🔑 Koda gir</button></div>
+    <small>Oda kurunca veya koda girince oyun internete bağlanır. Kodu yalnızca tanıdıklarınızla paylaşın.</small>
+    <button id="sahaBack" class="small">⬅ Geri</button>
   </section>
 
   <section id="message" class="screen" hidden>
@@ -112,6 +128,7 @@
   <script src="saha.js"></script>
   <script src="aktarma.js"></script>
   <script src="online.js"></script>
+  <script src="sahanet.js"></script>
   <script src="telsiz.js"></script>
   <script src="oduller.js"></script>
   <script src="game.js"></script>

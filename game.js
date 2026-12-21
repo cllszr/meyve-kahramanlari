@@ -66,7 +66,7 @@ const TWIST_ORDER = {
   match: ['balon', 'ay', 'devtop', 'buz', 'ruzgar'],
   race: ['yagmur', 'altin', 'karanlik', 'roket', 'ruzgar'],
   fly: ['altin', 'ruzgar', 'dev', 'karanlik', 'firtina'],
-  saha: ['buz', 'devtop', 'ruzgar'],
+  saha: ['devtop', 'ruzgar'],
 };
 const FRUITS = ['🍎', '🍌', '🍓', '🍇', '🍊', '🍉', '🍒', '🍐', '🍑', '🥝'];
 
@@ -240,7 +240,8 @@ function setState(next) {
   $('message').hidden = next !== 'message' && next !== 'pause';
   $('hud').hidden = next !== 'play';
   $('duck').hidden = next !== 'play' || mode !== 'run';
-  $('kick').hidden = next !== 'play' || mode !== 'saha';
+  $('kick').hidden = $('pass').hidden = next !== 'play' || mode !== 'saha';
+  $('sahaSetup').hidden = true;
   updateVoice();
   updateHud();
 }
@@ -897,6 +898,7 @@ function buildHeroPick() {
 
 function openMenu() {
   closeNet();
+  closeSahaNet();
   buildMenu();
   setState('menu');
 }
@@ -967,7 +969,6 @@ $('playCatch').onclick = () => play('catch');
 $('playRun').onclick = () => play('run');
 $('playMatch').onclick = () => play('match');
 $('playFly').onclick = () => play('fly');
-$('playSaha').onclick = () => play('saha');
 $('changeHero').onclick = () => { SOUNDS.fruit(); openPick('hero'); };
 $('playRace').onclick = () => { SOUNDS.fruit(); openPick('car'); };
 setupOnline();
@@ -1043,6 +1044,7 @@ function frame(now) {
   if (state === 'play') update(dt);
   else if (state === 'menu') time += dt;
   netTick(dt);
+  sahaNetTick(dt);
   if (state !== 'pause') updateSparks(dt);
   animateLive(dt);
   draw();

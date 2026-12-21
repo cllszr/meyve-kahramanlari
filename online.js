@@ -31,12 +31,14 @@ let typed = [];
 let onlineGame = 'match';   // odayı kuranın seçtiği oyun: match | race. Koda giren, odanın oyununa katılır.
 function showOnline(step, text = '') {
   const racing = onlineGame === 'race';
-  $('menu').hidden = $('pick').hidden = true;
+  $('menu').hidden = $('pick').hidden = $('sahaSetup').hidden = true;
   $('online').hidden = false;
   $('onlineChoice').hidden = step !== 'choice';
   $('onlineCode').hidden = step !== 'room' && step !== 'code';
   $('onlineKeys').hidden = step !== 'code';
-  $('onlineTitle').textContent = { choice: racing ? '🏎️ Online yarış' : '👫 İki kişilik maç', room: '🏠 Odan', code: '🔑 Oda kodu', busy: racing ? '🌍 Online yarış' : '🌍 Online maç' }[step];
+  $('sahaSlots').hidden = $('sahaStart').hidden = true;   // saha odası (sahanet.js) kendisi açar
+  if (onlineGame === 'saha') $('onlineTitle').textContent = { choice: '', room: '🥅 Saha odası', code: '🔑 Oda kodu', busy: '🌍 Online saha' }[step];
+  else $('onlineTitle').textContent = { choice: racing ? '🏎️ Online yarış' : '👫 İki kişilik maç', room: '🏠 Odan', code: '🔑 Oda kodu', busy: racing ? '🌍 Online yarış' : '🌍 Online maç' }[step];
   $('sameTablet').hidden = racing;
   $('onlineText').textContent = text;
 }
@@ -62,7 +64,7 @@ function typeIcon(n) {
   SOUNDS.fruit();
   typed.push(n);
   showCode(typed);
-  if (typed.length === ONLINE.codeLength) joinRoom(typed);
+  if (typed.length === ONLINE.codeLength) (onlineGame === 'saha' ? sahaJoin : joinRoom)(typed);
 }
 
 // ---------- Bağlanma ----------
@@ -489,7 +491,7 @@ function setupOnline() {
   $('sameTablet').onclick = () => { SOUNDS.fruit(); $('online').hidden = true; openPick(0); };
   $('makeRoom').onclick = () => { SOUNDS.power(); makeRoom(); };
   $('enterCode').onclick = () => { SOUNDS.fruit(); openCode(); };
-  $('onlineBack').onclick = () => { if ($('onlineChoice').hidden) openChoice(); else openMenu(); };
+  $('onlineBack').onclick = () => { if (onlineGame === 'saha') return openSahaSetup(); if ($('onlineChoice').hidden) openChoice(); else openMenu(); };
   $('onlineKeys').replaceChildren(...ONLINE.icons.map((icon, n) => {
     const button = document.createElement('button');
     button.textContent = icon;
