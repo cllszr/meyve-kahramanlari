@@ -76,6 +76,9 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 #playMatch { background: #0b7a38; }
 #playDuo { background: #1d5fd6; }
 #playRace { background: #b84300; }
+#playSaha { background: #2f8f2f; }
+.mode.wide { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 10px; padding: 8px 10px; }
+.mode.wide small { font-size: 14px; }
 @media (max-width: 520px) {
   #modes { grid-template-columns: repeat(2, 1fr); }
   .mode span { font-size: 32px; }
@@ -99,6 +102,13 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
   border-radius: 50%; background: #ffd21f; color: #1b2a59; border: 4px solid #1b2a59; font-weight: bold; font-size: 19px; line-height: 1.1; padding: 0; touch-action: none;
 }
 #duck span { display: block; font-size: 30px; }
+/* Saha: şut düğmesi sağ altta */
+#kick {
+  position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); width: 104px; height: 104px;
+  border-radius: 50%; background: rgba(255, 255, 255, .85); color: #1b2a59; border: 4px solid #1b2a59; font-weight: bold; font-size: 20px; line-height: 1.1; padding: 0; touch-action: none;
+}
+#kick span { display: block; font-size: 34px; }
+#kick:active { background: #ffd21f; transform: scale(.94); }
 #duck:active { background: #ff9a1f; transform: scale(.94); }
 
 /* Online maç: oda kodu ekranı */
