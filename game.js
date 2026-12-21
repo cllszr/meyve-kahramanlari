@@ -239,6 +239,7 @@ function setState(next) {
   $('pick').hidden = $('online').hidden = $('gift').hidden = true;
   $('message').hidden = next !== 'message' && next !== 'pause';
   $('hud').hidden = next !== 'play';
+  $('hud').classList.toggle('saha', mode === 'saha');   // sahada tabela en üstte ve ince
   $('duck').hidden = next !== 'play' || mode !== 'run';
   $('kick').hidden = $('pass').hidden = next !== 'play' || mode !== 'saha';
   $('sahaSetup').hidden = true;

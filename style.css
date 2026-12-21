@@ -13,6 +13,9 @@ button:focus-visible { outline: 4px solid #1b2a59; outline-offset: 3px; }
   position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 74px;
   display: flex; align-items: center; gap: 10px; pointer-events: none;
 }
+#hud.saha { top: calc(3px + env(safe-area-inset-top)); align-items: flex-start; }
+#hud.saha #hearts { font-size: 20px; }
+#hud.saha #progress { height: 30px; }
 #hearts { font-size: clamp(20px, 5vw, 32px); white-space: nowrap; }
 #progress {
   position: relative; flex: 1; max-width: 420px; height: 34px; overflow: hidden;

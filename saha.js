@@ -4,14 +4,13 @@
 // Uzunluklar saha birimidir; saha ekrana sığdırılır. Dikey ekranda döner, kırmızı takımdakiler için ters çevrilir:
 // herkes kendi kalesini altta (yatayda solda) görür. Online oyun sahanet.js içindedir.
 const SAHA = {
+  // player, ball: yarıçaplar. margin: oyuncular çizginin bu kadar dışına çıkabilir. pad: çizginin dışında ekranda görünen yer.
+  // pace: hız, şut ve pas bu kadar katına çıkar (büyük sahada koşmak uzun sürmesin).
   fields: {
-    kucuk: { name: 'Küçük saha', w: 1000, h: 560, goal: 190 },
-    buyuk: { name: 'Büyük saha', w: 1400, h: 760, goal: 230 },
+    kucuk: { name: 'Küçük saha', w: 1000, h: 560, goal: 190, player: 30, ball: 15, margin: 70, pad: 30, pace: 1 },
+    buyuk: { name: 'Büyük saha', w: 1600, h: 900, goal: 280, player: 40, ball: 20, margin: 44, pad: 44, pace: 1.15 },
   },
   goalDepth: 52,         // kale ağının derinliği
-  margin: 70,            // oyuncular çizginin bu kadar dışına çıkabilir
-  player: 30,            // oyuncu yarıçapı
-  ball: 15,              // top yarıçapı
   speed: 270,            // oyuncunun en yüksek hızı (saniyede birim)
   grip: 10,              // oyuncu ne kadar çabuk hızlanıp durur ve döner
   kick: 640,             // şutun topa kattığı hız
@@ -42,11 +41,23 @@ const sahaTilt = () => H > W;   // dikey ekranda saha döner
 const fieldOf = () => pitch.field;
 const humanCtl = (p) => p.ctl === 'me' || p.ctl === 'remote';
 
+// Üstte tabelaya, dikeyde altta ŞUT ve PAS'a kalan yer. Ekrandan ölçülür: çentikli telefonlarda tabela daha aşağıdadır.
+let sahaRoom = { top: 64, bottom: 96 };
+function measureSaha() {
+  if ($('hud').hidden || $('pass').hidden) return;   // mola ve sonuç ekranında son ölçü kalır
+  const low = (id) => $(id).getBoundingClientRect().bottom;
+  // Dikeyde kale ortada, düğmeler köşededir: yalnızca tabelanın altı boş kalsa yeter.
+  sahaRoom = {
+    top: (sahaTilt() ? low('progress') : Math.max(low('progress'), low('pause'))) + 6,
+    bottom: sahaTilt() ? window.innerHeight - $('pass').offsetTop : 0,
+  };
+}
+
 /** Saha birimini ekrana çeviren ölçek ve konum. */
 function sahaView() {
-  const { w, h } = fieldOf(), tilt = sahaTilt(), top = 64, bottom = tilt ? 96 : 0;   // dikeyde altta ŞUT ve PAS'a yer kalır
-  const fw = w + (SAHA.goalDepth + 30) * 2, fh = h + 60;
-  const k = tilt ? Math.min((W - 16) / fh, (H - top - bottom - 8) / fw) : Math.min((W - 16) / fw, (H - top - 10) / fh);
+  const { w, h, pad } = fieldOf(), tilt = sahaTilt(), { top, bottom } = sahaRoom;
+  const fw = w + (SAHA.goalDepth + 8) * 2, fh = h + pad * 2;
+  const k = tilt ? Math.min(W / fh, (H - top - bottom) / fw) : Math.min(W / fw, (H - top) / fh);
   return { tilt, flip: pitch.mySide === 1, k, x: W / 2, y: top + (H - top - bottom) / 2 };
 }
 function toScreen(x, y) {
@@ -75,7 +86,7 @@ function startSaha() {
     }
   }
   buildPitch(field, lineup, 0);
-  if (level === 1) sparks.push({ x: W / 2, y: H * 0.42, vx: 0, vy: -8, life: 3.5, text: 'Parmağınla sür: ŞUT sert, PAS yumuşak!' });
+  if (level === 1) sparks.push({ x: W / 2, y: H * 0.42, vx: 0, vy: -8, life: 3.5, text: 'ŞUT sert, PAS yumuşak!' });
 }
 const pickHero = (list) => list.splice(Math.floor(Math.random() * list.length), 1)[0] ?? HEROES[0];
 
@@ -87,8 +98,8 @@ function buildPitch(fieldKey, lineup, mySide) {
     field,
     fieldKey: SAHA.fields[fieldKey] ? fieldKey : 'kucuk',
     mySide,
-    players: lineup.map((p) => ({ ...p, x: 0, y: 0, vx: 0, vy: 0, r: SAHA.player, inv: 0.5, wait: 0, kicking: 0, input: { x: 0, y: 0 }, held: false, kickIn: 0, passIn: 0 })),
-    ball: { x: 0, y: 0, vx: 0, vy: 0, r: SAHA.ball * big, inv: big > 1 ? 0.7 : 1 },
+    players: lineup.map((p) => ({ ...p, x: 0, y: 0, vx: 0, vy: 0, r: field.player, inv: 0.5, wait: 0, kicking: 0, input: { x: 0, y: 0 }, held: false, kickIn: 0, passIn: 0 })),
+    ball: { x: 0, y: 0, vx: 0, vy: 0, r: field.ball * big, inv: big > 1 ? 0.7 : 1 },
     posts: [[0, mid - g], [0, mid + g], [field.w, mid - g], [field.w, mid + g]].map(([x, y]) => ({ x, y, r: 8, inv: 0, vx: 0, vy: 0 })),
     score: [0, 0],
     pause: 0,
@@ -165,7 +176,7 @@ function steerPlayer(player, dt, guest) {
   player.kicking = Math.max(0, player.kicking - dt);
   if (player.ctl === 'ghost') return;
   if (player.ctl === 'remote') { player.kickIn = Math.max(0, player.kickIn - dt); player.passIn = Math.max(0, player.passIn - dt); }
-  let want = player.input, top = SAHA.speed;
+  let want = player.input, top = SAHA.speed * fieldOf().pace;
   if (player.ctl === 'bot') {
     if (guest) return;
     top = botTop();
@@ -189,8 +200,9 @@ function tryKick(player, power, aim = 0) {
   if (player.wait > 0 || d > player.r + ball.r + SAHA.reach) return false;
   let a = Math.atan2(dy, dx);
   if (aim) a += (Math.random() - 0.5) * 2 * aim;
-  ball.vx += Math.cos(a) * power;
-  ball.vy += Math.sin(a) * power;
+  const push = power * fieldOf().pace;
+  ball.vx += Math.cos(a) * push;
+  ball.vy += Math.sin(a) * push;
   player.wait = player.ctl === 'bot' ? SAHA.botWait[save.difficulty] : 0.3;
   player.kicking = 0.15;
   sahaEvent('kick', power === SAHA.pass ? 1 : 0);
@@ -240,7 +252,7 @@ function botThink(bot) {
   return goTo(bot, homeX + (ball.x - homeX) * 0.4, field.h / 2 + (ball.y - field.h / 2) * 0.6);
 }
 
-const botTop = () => SAHA.speed * Math.min(1.05, SAHA.botSpeed[sahaNet?.playing ? sahaNet.difficulty : save.difficulty] + (level - 1) * 0.015);
+const botTop = () => SAHA.speed * fieldOf().pace * Math.min(1.05, SAHA.botSpeed[sahaNet?.playing ? sahaNet.difficulty : save.difficulty] + (level - 1) * 0.015);
 const clampX = (x) => Math.max(40, Math.min(fieldOf().w - 40, x));
 
 /** Topun arkasına geçer ve kaleye doğru sürer; top kaleye gidecekse şut çeker. */
@@ -297,7 +309,7 @@ function moveDiscs(dt) {
     for (let j = i + 1; j < all.length; j++) bounce(all[i], all[j], all[j] === ball ? 0.5 : 0.3);
     for (const post of posts) bounce(all[i], post, 0.5);
   }
-  const m = SAHA.margin;
+  const m = field.margin;
   for (const p of players) {
     p.x = Math.max(-m, Math.min(field.w + m, p.x));
     p.y = Math.max(-m, Math.min(field.h + m, p.y));
@@ -351,6 +363,7 @@ function sahaGoal() {
 
 // ---------- ÇİZİM ----------
 function drawSaha() {
+  measureSaha();
   const v = sahaView(), { w, h, goal } = fieldOf(), g = goal / 2, mid = h / 2, depth = SAHA.goalDepth;
   ctx.fillStyle = '#3f8a3a';
   ctx.fillRect(-W, -H, W * 3, H * 3);
@@ -361,7 +374,7 @@ function drawSaha() {
   ctx.scale(v.k, v.k);
   ctx.translate(-w / 2, -h / 2);
   // Çim şeritleri
-  const m = SAHA.margin, stripes = Math.round(w / 100);
+  const m = fieldOf().margin, stripes = Math.round(w / 100);
   ctx.fillStyle = '#5cb04c';
   ctx.fillRect(-m, -m, w + m * 2, h + m * 2);
   ctx.fillStyle = '#66bb55';

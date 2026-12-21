@@ -5,7 +5,7 @@
 // Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası ve sayılar. Gelen her sayı sınırlanır.
 // Oda kodu ekranı ve bağlantı ayarları online.js ile ortaktır (ONLINE, PEER_OPTIONS, showCode, showOnline).
 const SAHANET = {
-  version: 1,          // mesajların biçimi değişirse artır
+  version: 2,          // mesajların biçimi değişirse artır
   max: 4,              // odadaki en çok kişi
   rate: 1 / 30,        // durum kaç saniyede bir gönderilir
   relayRate: 1 / 20,   // yedek yolda daha seyrek
@@ -428,7 +428,7 @@ function sahaNetTick(dt) {
 /** Katılan: gelen durumla düzeltir. Kendi oyuncusu yumuşakça, diğerleri daha hızlı yerine çekilir. */
 function readSahaState(data) {
   const list = (value) => (Array.isArray(value) ? value : []);
-  const { field } = pitch, m = SAHA.margin + 60, far = 3000;
+  const { field } = pitch, m = field.margin + 60, far = 3000;
   const oldPause = pitch.pause;
   const sc = list(data.sc);
   const score = [0, 1].map((i) => Math.round(clampNumber(sc[i], 0, 99)));
