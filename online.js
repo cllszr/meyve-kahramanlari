@@ -28,30 +28,40 @@ const carFromNet = (n) => (Number.isInteger(n) && CARS[n] ? n : 0);
 
 // ---------- Oda ekranı ----------
 let typed = [];
-let onlineGame = 'match';   // odayı kuranın seçtiği oyun: match | race. Koda giren, odanın oyununa katılır.
+let onlineGame = 'match';   // odayı kuranın seçtiği oyun: match | race | saha. Koda giren, odanın oyununa katılır.
+/** Online'dan çıkınca oyunun kendi ekranına dönülür (maçta MAÇ ekranı, yarışta araba seçimi, sahada saha ayarı). */
+function openGameDoor(text = '') {
+  closeNet();
+  if (onlineGame === 'saha') openSahaSetup();
+  else if (onlineGame === 'race') openPick('car');
+  else openMatchSetup();
+  if (text) toast(text);
+}
 function showOnline(step, text = '') {
   const racing = onlineGame === 'race';
-  $('menu').hidden = $('pick').hidden = $('sahaSetup').hidden = true;
+  $('menu').hidden = $('pick').hidden = $('sahaSetup').hidden = $('matchSetup').hidden = true;
   $('online').hidden = false;
-  $('onlineChoice').hidden = step !== 'choice';
   $('onlineCode').hidden = step !== 'room' && step !== 'code';
   $('onlineKeys').hidden = step !== 'code';
   $('sahaSlots').hidden = $('sahaStart').hidden = true;   // saha odası (sahanet.js) kendisi açar
-  if (onlineGame === 'saha') $('onlineTitle').textContent = { choice: '', room: '🥅 Saha odası', code: '🔑 Oda kodu', busy: '🌍 Online saha' }[step];
-  else $('onlineTitle').textContent = { choice: racing ? '🏎️ Online yarış' : '👫 İki kişilik maç', room: '🏠 Odan', code: '🔑 Oda kodu', busy: racing ? '🌍 Online yarış' : '🌍 Online maç' }[step];
-  $('sameTablet').hidden = racing;
+  if (onlineGame === 'saha') $('onlineTitle').textContent = { room: '🥅 Saha odası', code: '🔑 Oda kodu', busy: '🌍 Online saha' }[step];
+  else $('onlineTitle').textContent = { room: '🏠 Odan', code: '🔑 Oda kodu', busy: racing ? '🌍 Online yarış' : '🌍 Online maç' }[step];
   $('onlineText').textContent = text;
 }
+function openMatchSetup() {
+  closeNet();
+  setState('menu');
+  $('menu').hidden = true;
+  $('matchSetup').hidden = false;
+}
+let raceNet = 'make';   // yarışta arabayı seçince: oda kur (make) veya kod gir (enter)
+
 function showCode(code) {
   $('onlineCode').replaceChildren(...Array.from({ length: ONLINE.codeLength }, (_, i) => {
     const slot = document.createElement('span');
     slot.textContent = ONLINE.icons[code[i]] ?? '';
     return slot;
   }));
-}
-function openChoice(text = onlineGame === 'race' ? 'Biriniz oda kursun, diğeri kodu girsin!' : 'Online oynarken menüde seçtiğin kahraman sahaya çıkar. Telefonu yan çevirirsen saha büyür!') {
-  closeNet();
-  showOnline('choice', text);
 }
 function openCode(text = 'Arkadaşının ekranındaki resimlere sırayla dokun!') {
   closeNet();
@@ -92,7 +102,7 @@ function startNet(host) {
 async function makeRoom() {
   const my = startNet(true);
   showOnline('busy', 'Oda kuruluyor...');
-  try { await loadPeer(); } catch { if (net === my) openChoice(NO_INTERNET); return; }
+  try { await loadPeer(); } catch { if (net === my) openGameDoor(NO_INTERNET); return; }
   if (net === my) openRoom(my, 3);
 }
 const ROOM_TEXT = 'Bu resimleri arkadaşına söyle. Arkadaşın bekleniyor... ⏳';
@@ -112,7 +122,7 @@ function openRoom(my, tries) {
   peer.on('error', (error) => {
     if (net !== my || my.playing || my.ready) return;   // oda açıldıysa aşağıda yeniden bağlanılır
     if (error.type === 'unavailable-id' && tries > 1) { peer.destroy(); openRoom(my, tries - 1); }
-    else openChoice(NO_INTERNET);
+    else openGameDoor(NO_INTERNET);
   });
   // Servisle bağ koparsa oda görünmez olur: beklerken yeniden bağlan.
   peer.on('disconnected', () => setTimeout(() => {
@@ -236,8 +246,8 @@ function closeNet() {
 function netLost(title = 'Bağlantı koptu 🔌') {
   const { playing, host } = net;
   closeNet();
-  if (!playing) return host ? openChoice('Bağlantı koptu. Yeni bir oda kur!') : openCode('Bağlantı koptu. Kodu tekrar dene.');
-  showMessage({ title, text: 'İstersen yeniden oda kurup devam edebilirsiniz!', button: '👫 YENİ ODA', hero: currentHero(), action: () => { openMenu(); openChoice(); } });
+  if (!playing) return host ? openGameDoor('Bağlantı koptu. Yeni bir oda kur!') : openCode('Bağlantı koptu. Kodu tekrar dene.');
+  showMessage({ title, text: 'İstersen yeniden oda kurup devam edebilirsiniz!', button: '👫 YENİ ODA', hero: currentHero(), action: () => openGameDoor() });
 }
 
 // Maç dururken de karşı tarafa "buradayım" der ve sessizliği ölçer.
@@ -285,7 +295,7 @@ function netResume() {
 function netReceive(data) {
   if (data.t === 'bye') return netLost('Arkadaşın çıktı 👋');
   if (net.host && data.t === 'hi' && !net.playing) {
-    if (data.v !== ONLINE.version) return openChoice('Oyunun sürümleri farklı. İki cihazda da sayfayı yenileyin.');
+    if (data.v !== ONLINE.version) return openGameDoor('Oyunun sürümleri farklı. İki cihazda da sayfayı yenileyin.');
     net.heroes[1] = heroFromNet(data.hero);
     net.cars[1] = carFromNet(data.car);
     if (net.cars[1] === net.cars[0]) net.cars[1] = (net.cars[0] + 1) % CARS.length;   // arabalar karışmasın
@@ -487,12 +497,17 @@ function showRaceResult(order) {
 
 // ---------- Düğmeler (game.js açılırken çağırır) ----------
 function setupOnline() {
-  $('playDuo').onclick = () => { SOUNDS.fruit(); onlineGame = 'match'; openChoice(); };
-  $('pickOnline').onclick = () => { SOUNDS.fruit(); openPick('netcar'); };
-  $('sameTablet').onclick = () => { SOUNDS.fruit(); $('online').hidden = true; openPick(0); };
-  $('makeRoom').onclick = () => { SOUNDS.power(); makeRoom(); };
-  $('enterCode').onclick = () => { SOUNDS.fruit(); openCode(); };
-  $('onlineBack').onclick = () => { if (onlineGame === 'saha') return openSahaSetup(); if ($('onlineChoice').hidden) openChoice(); else openMenu(); };
+  // Her oyunun kendi ekranında online düğmeleri var: MAÇ ekranı, yarışta araba seçimi, saha ayarı (saha.js).
+  $('playMatch').onclick = () => { SOUNDS.fruit(); openMatchSetup(); };
+  $('matchSolo').onclick = () => { $('matchSetup').hidden = true; play('match'); };
+  $('matchDuo').onclick = () => { SOUNDS.fruit(); openPick(0); };
+  $('matchMake').onclick = () => { SOUNDS.power(); onlineGame = 'match'; makeRoom(); };
+  $('matchEnter').onclick = () => { SOUNDS.fruit(); onlineGame = 'match'; openCode(); };
+  $('matchBack').onclick = () => { SOUNDS.fruit(); openMenu(); };
+  // Yarış: önce araba seçilir, sonra oda kurulur veya kod girilir.
+  $('raceMake').onclick = () => { SOUNDS.fruit(); raceNet = 'make'; openPick('netcar'); };
+  $('raceEnter').onclick = () => { SOUNDS.fruit(); raceNet = 'enter'; openPick('netcar'); };
+  $('onlineBack').onclick = () => { SOUNDS.fruit(); openGameDoor(); };
   $('onlineKeys').replaceChildren(...ONLINE.icons.map((icon, n) => {
     const button = document.createElement('button');
     button.textContent = icon;

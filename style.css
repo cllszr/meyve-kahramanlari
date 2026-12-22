@@ -67,8 +67,8 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 #heroCard div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 #heroName { font-size: clamp(20px, 5vw, 28px); }
 #heroPower { font-size: 15px; }
-#modes { display: grid; grid-template-columns: repeat(3, minmax(0, 190px)); gap: 10px; width: 100%; justify-content: center; }
-.mode { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: 22px; color: #fff; background: #d81f36; border: 4px solid #1b2a59; box-shadow: 0 5px 0 #1b2a59; }
+#modes { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; max-width: 590px; justify-content: center; }
+.mode { flex: 0 0 calc((100% - 20px) / 3); position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: 22px; color: #fff; background: #d81f36; border: 4px solid #1b2a59; box-shadow: 0 5px 0 #1b2a59; }
 .mode:active { transform: translateY(4px); box-shadow: 0 1px 0 #1b2a59; }
 .mode span { font-size: 38px; line-height: 1.1; }
 .mode b { font-size: clamp(18px, 4.6vw, 26px); }
@@ -77,19 +77,20 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 #playRun { background: #7a2fd0; }
 #playFly { background: #0e8fb3; }
 #playMatch { background: #0b7a38; }
-#playDuo { background: #1d5fd6; }
 #playRace { background: #b84300; }
 #playSaha { background: #2f8f2f; }
-.mode.wide { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 10px; padding: 8px 10px; }
+.mode.wide { flex-basis: 100%; flex-direction: row; justify-content: center; gap: 10px; padding: 8px 10px; }
 .mode.wide small { font-size: 14px; }
 @media (max-width: 520px) {
-  #modes { grid-template-columns: repeat(2, 1fr); }
+  .mode { flex-basis: calc(50% - 5px); }
   .mode span { font-size: 32px; }
   #heroBig { width: 96px; height: 96px; }
 }
 @media (max-height: 520px) {
   #menu h1 { font-size: 26px; }
-  #modes { grid-template-columns: repeat(6, minmax(0, 120px)); }
+  #modes { max-width: 760px; }
+  .mode { flex-basis: calc((100% - 50px) / 6); }
+  .mode.wide { flex-basis: calc((100% - 50px) / 6); flex-direction: column; gap: 2px; }
   .mode small { display: none; }
   .mode span { font-size: 28px; }
   #heroBig { width: 76px; height: 76px; }
@@ -150,11 +151,6 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 
 /* Online maç: oda kodu ekranı */
 #online { background: linear-gradient(160deg, rgba(210, 240, 255, .95), rgba(225, 215, 255, .95)); }
-#onlineChoice { display: flex; flex-direction: column; gap: 16px; width: min(100%, 420px); }
-#makeRoom { background: #1d5fd6; }
-#enterCode { background: #7a2fd0; }
-#sameTablet { background: #0b7a38; }
-#onlineChoice small { font-size: 15px; }
 #onlineCode { display: flex; gap: 10px; }
 #onlineCode span { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 18px; background: #fff; border: 4px solid #1b2a59; font-size: 44px; }
 #onlineKeys { display: grid; grid-template-columns: repeat(4, 70px); gap: 10px; }
@@ -162,14 +158,15 @@ p { margin: 0; font-size: clamp(18px, 4.5vw, 26px); font-weight: bold; }
 #onlineKeys button:active { background: #fff3b8; transform: scale(.94); }
 #onlineKeys .erase { grid-column: span 4; height: 46px; font-size: 20px; font-weight: bold; color: #1b2a59; }
 @media (max-height: 520px) {
-  #onlineChoice { flex-flow: row wrap; justify-content: center; width: auto; gap: 10px; }
-  #onlineChoice .big { font-size: 20px; padding: 12px 18px; }
   #onlineCode span { width: 50px; height: 50px; font-size: 30px; border-width: 3px; }
   #onlineKeys { grid-template-columns: repeat(6, 60px); gap: 6px; }
   #onlineKeys button { height: 52px; font-size: 30px; }
   #onlineKeys .erase { grid-column: span 6; height: 38px; font-size: 17px; }
 }
-#pickOnline { background: #1d5fd6; font-size: clamp(18px, 4.6vw, 26px); padding: 10px 26px; }
+#raceOnline { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+#matchSetup { background: linear-gradient(160deg, rgba(200, 245, 200, .95), rgba(255, 235, 200, .95)); }
+#matchSolo { background: #0b7a38; }
+#matchDuo { background: #1d5fd6; }
 
 /* Telsiz: sağ altta, basılı tutunca konuşulur */
 #voice { position: fixed; z-index: 3; right: calc(12px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; }

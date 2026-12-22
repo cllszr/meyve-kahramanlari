@@ -242,7 +242,7 @@ function setState(next) {
   $('hud').classList.toggle('saha', mode === 'saha');   // sahada tabela en üstte ve ince
   $('duck').hidden = next !== 'play' || mode !== 'run';
   $('kick').hidden = $('pass').hidden = next !== 'play' || mode !== 'saha';
-  $('sahaSetup').hidden = true;
+  $('sahaSetup').hidden = $('matchSetup').hidden = true;
   updateVoice();
   updateHud();
 }
@@ -926,7 +926,7 @@ function buildPick() {
 }
 function buildCarPick() {
   const online = picking === 'netcar';
-  $('pickTitle').textContent = online ? '🌍 Online yarış' : '🏎️ Arabanı seç!';
+  $('pickTitle').textContent = online ? (raceNet === 'make' ? '🏠 Oda kur: arabanı seç' : '🔑 Koda gir: arabanı seç') : '🏎️ Arabanı seç!';
   $('pickTitle').style.color = '';
   $('pickHint').textContent = online ? `Sürücü: ${currentHero().name}. Arabanı seç!` : `Sürücü: ${currentHero().name}. ${raceGoal()}`;
   $('pickHeroes').replaceChildren(...CARS.map((car, i) => {
@@ -938,13 +938,13 @@ function buildCarPick() {
     drawCar(c, car, 80, 82, 88);
     drawHero(c, currentHero(), 80, 86, 70);
     button.append(picture, car.name);
-    button.onclick = () => { save.car = i; store(); if (!online) return play('race'); $('pick').hidden = true; SOUNDS.fruit(); onlineGame = 'race'; openChoice(); };
+    button.onclick = () => { save.car = i; store(); if (!online) return play('race'); $('pick').hidden = true; onlineGame = 'race'; if (raceNet === 'make') { SOUNDS.power(); makeRoom(); } else { SOUNDS.fruit(); openCode(); } };
     return button;
   }));
 }
 function openPick(n) {
   picking = n;
-  $('pickOnline').hidden = n !== 'car';
+  $('raceOnline').hidden = n !== 'car';
   buildPick();
   $('menu').hidden = true;
   $('pick').hidden = false;
@@ -968,7 +968,6 @@ function play(newMode, twoPlayers = false) {
 }
 $('playCatch').onclick = () => play('catch');
 $('playRun').onclick = () => play('run');
-$('playMatch').onclick = () => play('match');
 $('playFly').onclick = () => play('fly');
 $('changeHero').onclick = () => { SOUNDS.fruit(); openPick('hero'); };
 $('playRace').onclick = () => { SOUNDS.fruit(); openPick('car'); };
@@ -976,7 +975,7 @@ setupOnline();
 setupRewards();
 setupSaha();
 setupVoice();
-$('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openChoice() : picking === 'netcar' ? openPick('car') : openMenu())   // kahraman ve araba seçiminden menüye;
+$('pickBack').onclick = () => (picking === 1 ? openPick(0) : picking === 0 ? openMatchSetup() : picking === 'netcar' ? openPick('car') : openMenu())   // kahraman ve araba seçiminden menüye;
 $('msgButton').onclick = () => onMessageButton();
 $('msgMenu').onclick = openMenu;
 $('pause').onclick = pause;

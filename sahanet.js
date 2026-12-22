@@ -5,7 +5,7 @@
 // Karşıya ad, yazı veya fotoğraf gitmez: yalnızca kahramanın numarası, sayılar ve telsizin sesi (telsiz.js). Gelen her sayı sınırlanır.
 // Oda kodu ekranı ve bağlantı ayarları online.js ile ortaktır (ONLINE, PEER_OPTIONS, showCode, showOnline).
 const SAHANET = {
-  version: 5,          // mesajların biçimi değişirse artır
+  version: 6,          // mesajların biçimi değişirse artır
   max: 4,              // odadaki en çok kişi
   rate: 1 / 30,        // durum kaç saniyede bir gönderilir
   relayRate: 1 / 20,   // yedek yolda daha seyrek
@@ -21,7 +21,7 @@ function sahaStartNet(host) {
   closeSahaNet();
   closeNet();
   onlineGame = 'saha';
-  sahaNet = { host, links: [], slots: [], you: 0, field: sahaPrefs().field, difficulty: save.difficulty, lineup: [], playing: false, peer: null, tries: 0 };
+  sahaNet = { host, links: [], slots: [], you: 0, field: sahaPrefs().field, theme: sahaPrefs().theme, difficulty: save.difficulty, lineup: [], playing: false, peer: null, tries: 0 };
   return sahaNet;
 }
 
@@ -258,6 +258,7 @@ function guestReceive(data) {
     clearTimeout(my.timer);
     my.you = Math.round(clampNumber(data.you, 0, SAHANET.max - 1));
     my.field = SAHA.fields[data.field] ? data.field : 'kucuk';
+    my.theme = SAHA_THEMES[data.theme] ? data.theme : 'normal';
     my.slots = (Array.isArray(data.slots) ? data.slots : []).slice(0, 8)
       .map((slot) => (Array.isArray(slot) ? { side: slot[0] === 1 ? 1 : 0, hero: heroFromNet(slot[1]) } : null));
     if (!my.playing) showLobby();
@@ -265,6 +266,7 @@ function guestReceive(data) {
   }
   if (data.t === 'start' && my.inRoom) {
     my.field = SAHA.fields[data.field] ? data.field : 'kucuk';
+    my.theme = SAHA_THEMES[data.theme] ? data.theme : 'normal';
     my.difficulty = DIFFICULTIES[data.difficulty] ? data.difficulty : 1;
     my.lineup = (Array.isArray(data.lineup) ? data.lineup : []).slice(0, 6).filter(Array.isArray)
       .map(([side, hero, owner]) => [side === 1 ? 1 : 0, heroFromNet(hero), Number.isInteger(owner) && owner >= 0 && owner < 8 ? owner : -1]);
@@ -287,7 +289,7 @@ function showLobby() {
   if (my.host) for (const link of my.links) sendRoom(link);
   if (my.host) showCode(my.code);
   const humans = my.slots.filter(Boolean).length;
-  const field = SAHA.fields[my.field].name;
+  const field = `${SAHA.fields[my.field].name}, ${SAHA_THEMES[my.theme].name}`;
   showOnline('room', my.host
     ? (humans < 2 ? `Arkadaşların bu resimleri girsin (4 kişiye kadar). ${field} ⏳` : `${humans} kişi hazır! ${field}. Kendi kartına dokunursan takım değiştirirsin.`)
     : `Oda sahibi başlatınca maç başlar ⏳ ${field}. Kendi kartına dokunursan takım değiştirirsin.`);
@@ -322,7 +324,7 @@ function showLobby() {
 }
 function sendRoom(link) {
   const my = sahaNet;
-  sahaSend(link, { t: 'room', you: link.slot, field: my.field, slots: my.slots.map((slot) => (slot ? [slot.side, slot.hero] : null)) });
+  sahaSend(link, { t: 'room', you: link.slot, field: my.field, theme: my.theme, slots: my.slots.map((slot) => (slot ? [slot.side, slot.hero] : null)) });
 }
 function switchSide(i) {
   const slot = sahaNet.slots[i];
@@ -346,7 +348,7 @@ function sahaNetStart() {
   my.difficulty = save.difficulty;
   for (const link of my.links) {
     link.kp = link.pp = null;
-    sahaSend(link, { t: 'start', lineup, field: my.field, difficulty: my.difficulty });
+    sahaSend(link, { t: 'start', lineup, field: my.field, theme: my.theme, difficulty: my.difficulty });
   }
   beginSaha();
 }
@@ -370,7 +372,7 @@ function startSahaOnline() {
     ctl: owner === my.you ? 'me' : !my.host ? 'ghost' : owner >= 0 && my.slots[owner] ? 'remote' : 'bot',
   }));
   const mine = lineup.find((p) => p.ctl === 'me');
-  buildPitch(my.field, lineup, mine ? mine.side : 0);
+  buildPitch(my.field, lineup, mine ? mine.side : 0, my.theme);
 }
 
 function sahaNetEnd() {
@@ -404,6 +406,7 @@ function stateFor(link) {
     b: [pitch.ball.x, pitch.ball.y, pitch.ball.vx, pitch.ball.vy].map(round),
     p: pitch.players.map((p) => [p.x, p.y, p.vx, p.vy, p.kicking > 0 ? 1 : 0].map(round)),
     sc: pitch.score,
+    o: pitch.things.filter((thing) => thing.kind === 'fruit').map((f) => [f.x, f.y, f.vx, f.vy].map(round)),   // meyveler
     pa: round(pitch.pause),
     sb: pitch.scoredBy,
     fz: state === 'play' ? 0 : 1,
@@ -462,8 +465,15 @@ function readSahaState(data) {
     p.vy = clampNumber(v[3], -far, far);
     p.kicking = v[4] === 1 ? 0.1 : 0;
   });
+  const fruits = pitch.things.filter((thing) => thing.kind === 'fruit');
+  list(data.o).slice(0, fruits.length).forEach((raw, i) => {
+    const v = list(raw), fruit = fruits[i];
+    pull(fruit, clampNumber(v[0], 0, field.w), clampNumber(v[1], 0, field.h), 0.5, 120);
+    fruit.vx = clampNumber(v[2], -far, far);
+    fruit.vy = clampNumber(v[3], -far, far);
+  });
   for (const event of list(data.ev).slice(0, 20)) {
-    if (Array.isArray(event) && Object.hasOwn(SAHA_EVENTS, event[0])) SAHA_EVENTS[event[0]](event[1] === 1 ? 1 : 0);
+    if (Array.isArray(event) && Object.hasOwn(SAHA_EVENTS, event[0])) SAHA_EVENTS[event[0]](Math.round(clampNumber(event[1], 0, 20)));
   }
   if (score[0] !== pitch.score[0] || score[1] !== pitch.score[1]) {
     pitch.score = score;
