@@ -984,7 +984,7 @@ VILLAINS.supurge = (c) => {
 };
 const VILLAIN_LOOKS = Object.keys(VILLAINS);
 // Yüzü ortada olanlar; ötekilerin yüzü biraz soldadır.
-const FACE_X = { corap: -2, biber: 0, hayalet: 0, sakiz: 0, supurge: -3, kral: 0 };
+const FACE_X = { corap: -2, biber: 0, hayalet: 0, sakiz: 0, supurge: -3, kral: 0, kabak: 0, kabakcik: 0, cekirdek: 0 };
 
 // Küf Kral: Topla modunun patronu. Rastgele kötülere karışmasın diye listeden sonra eklenir.
 VILLAINS.kral = (c, t) => {
@@ -993,6 +993,29 @@ VILLAINS.kral = (c, t) => {
   c.fillStyle = '#5d8a3c';
   for (const [x, y, r] of [[-25, 14, 5], [26, 10, 6], [-13, 32, 4], [16, 30, 5]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
   shape(c, '#ffd21f', (p) => { p.moveTo(-24, -24); p.lineTo(-30, -52); p.lineTo(-13, -38); p.lineTo(0, -58); p.lineTo(13, -38); p.lineTo(30, -52); p.lineTo(24, -24); p.quadraticCurveTo(0, -32, -24, -24); p.closePath(); });
+};
+
+// Hırçın Kabak: Atla modunun patronu; kabakçık yuvarlar, çekirdek fırlatır (game.js: bossAttack).
+VILLAINS.kabak = (c, t) => {
+  shape(c, '#3f9e3a', (p) => { p.ellipse(20, -42, 16, 8, -0.5, 0, 7); });   // yaprak
+  shape(c, '#7a5230', (p) => { p.roundRect(-6, -52, 12, 18, 4); });         // sap
+  shape(c, '#ff8a1f', (p) => { p.ellipse(0, 2, 46, 38, 0, 0, 7); });
+  c.strokeStyle = '#d9650f'; c.lineWidth = 4;
+  for (const x of [-24, 0, 24]) { c.beginPath(); c.ellipse(x * 0.8, 2, 10 + Math.abs(x) * 0.3, 34, 0, 0.6 * Math.PI, 1.4 * Math.PI, x > 0); c.stroke(); }
+  for (const side of [-1, 1]) shape(c, '#ff8a1f', (p) => { p.arc(side * 50, 14 + Math.sin(t * 7 + side) * 5, 9, 0, 7); });   // yumruklar
+};
+VILLAINS.kabakcik = (c, t) => {
+  c.rotate(-t * 6);   // yuvarlanır
+  shape(c, '#ff9d3a', (p) => { p.arc(0, 2, 36, 0, 7); });
+  c.strokeStyle = '#d9650f'; c.lineWidth = 4;
+  c.beginPath(); c.moveTo(0, -32); c.lineTo(0, 36); c.stroke();
+  shape(c, '#3f9e3a', (p) => { p.roundRect(-5, -44, 10, 14, 3); });
+  c.rotate(t * 6);
+};
+VILLAINS.cekirdek = (c) => {
+  shape(c, '#f3e2b3', (p) => { p.ellipse(0, 2, 40, 26, 0, 0, 7); });
+  c.strokeStyle = '#6b5a3a'; c.lineWidth = 4;
+  for (const y of [-12, 16]) { c.beginPath(); c.moveTo(-30, y); c.quadraticCurveTo(0, y + (y < 0 ? -6 : 6), 30, y); c.stroke(); }
 };
 
 // Büyük engeller. (0, 0) engelin yere değdiği orta noktadır, 100 birim bir kahraman boyudur.

@@ -54,7 +54,10 @@ const MATCH_EVENTS = {
     for (let i = 0; i < (happy ? 4 : 1); i++) burst(W / 2 + (i - 1.5) * 60, H * 0.35, PARTY[i], i ? '' : happy ? 'GOOOL!' : 'Rakip attı!');
     if (happy) {
       SOUNDS.win();
-      cheer(n === 0 ? me : rival, 1.6);   // gol atan kahraman sevinir
+      cheer(n === 0 ? me : rival, 1.6);   // gol atan kahraman sevinir: adı yazılır, kendi sesiyle bağırır
+      const scorer = duo ? duoHero(n) : currentHero();
+      sparks.push({ x: W / 2, y: H * 0.46, vx: 0, vy: -18, life: 2, text: `${scorer.name} attı! 🎉` });
+      setTimeout(() => heroVoice(scorer), 450);
     } else SOUNDS.hit();
   },
 };
